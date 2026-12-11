@@ -16,8 +16,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Soil Meter Dashboard",
-  description: "IoT soil moisture monitoring dashboard",
+  title: {
+    default: "Soilmeter — Get to know your soil",
+    template: "%s · Soilmeter",
+  },
+  description: "IoT soil moisture monitoring — clear soil insights, made for everyday growing.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

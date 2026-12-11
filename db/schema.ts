@@ -1,4 +1,12 @@
-import { integer, pgTable, real, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import {
+  doublePrecision,
+  integer,
+  pgTable,
+  real,
+  text,
+  timestamp,
+  varchar,
+} from "drizzle-orm/pg-core";
 
 /**
  * Soil meter hardware known to the system.
@@ -24,4 +32,22 @@ export const readingsTable = pgTable("readings", {
   battery: real().notNull(),
   message: text(),
   recordedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * Where a registered meter sits and what it grows, entered on the dashboard.
+ * Keyed by serial number, so a device is looked up by the number it reports and
+ * the coordinates are ready for the Google Maps embed.
+ */
+export const deviceFieldsTable = pgTable("device_fields", {
+  serialNo: varchar({ length: 100 })
+    .primaryKey()
+    .references(() => devicesTable.serialNo, { onDelete: "cascade" }),
+  /** IMEI, mirrored from the device row for a single-row lookup. */
+  deviceId: varchar({ length: 15 }).notNull(),
+  fieldName: varchar({ length: 120 }).notNull(), // e.g. "Greenhouse"
+  cropType: varchar({ length: 80 }).notNull(), // e.g. "Tomato"
+  latitude: doublePrecision().notNull(),
+  longitude: doublePrecision().notNull(),
+  createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
 });

@@ -1,0 +1,219 @@
+"use client";
+
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { FiRefreshCw } from "react-icons/fi";
+import type { Device, ReadingPoint } from "./dashboard-types";
+import { formatAxisTime, formatTimestamp } from "./dashboard-utils";
+
+type DashboardTelemetryChartProps = {
+  apiError: string;
+  device: Device | null;
+  deviceCount: number;
+  loading: boolean;
+  points: ReadingPoint[];
+  totalReadings: number;
+  timezone: string;
+  minimum: number | null;
+  maximum: number | null;
+  latestReading: ReadingPoint | null;
+  onRefresh: () => void;
+};
+
+export function DashboardTelemetryChart({
+  apiError,
+  device,
+  deviceCount,
+  loading,
+  points,
+  totalReadings,
+  timezone,
+  minimum,
+  maximum,
+  latestReading,
+  onRefresh,
+}: DashboardTelemetryChartProps) {
+  return (
+    <section
+      className="dashboard-card chart-card"
+      role="region"
+      aria-label="Soil moisture reading history"
+    >
+      <div className="card-heading">
+        <div>
+          <p className="eyebrow">Soil moisture</p>
+          <h2>Reading history</h2>
+          <p className="muted-copy">{timezone} · Last 24 hours</p>
+        </div>
+        <button
+          type="button"
+          className="secondary-button chart-refresh-button"
+          onClick={onRefresh}
+          disabled={loading}
+          aria-label={loading ? "Loading latest readings" : "Refresh readings"}
+        >
+          <span aria-hidden="true">
+            <FiRefreshCw />
+          </span>
+          {loading ? "Loading…" : "Refresh"}
+        </button>
+      </div>
+
+      {device && (
+        <dl className="chart-device-details">
+          <div>
+            <dt>Field</dt>
+            <dd title={device.fieldName || undefined}>{device.fieldName || "Not specified"}</dd>
+          </div>
+          <div>
+            <dt>Serial no</dt>
+            <dd title={device.serialNo}>{device.serialNo}</dd>
+          </div>
+          <div>
+            <dt>Device ID</dt>
+            <dd title={device.deviceId}>{device.deviceId}</dd>
+          </div>
+          <div>
+            <dt>Model no</dt>
+            <dd title={device.modelNo}>{device.modelNo}</dd>
+          </div>
+        </dl>
+      )}
+
+      {apiError && (
+        <p className="inline-error" role="alert">
+          {apiError}
+        </p>
+      )}
+
+      {loading ? (
+        <div className="chart-state" role="status">
+          Loading readings…
+        </div>
+      ) : deviceCount === 0 ? (
+        <div className="chart-state">
+          <strong>No devices added yet</strong>
+          <span>Add a device below to see readings here.</span>
+        </div>
+      ) : points.length === 0 ? (
+        <div className="chart-state">
+          <strong>No readings in this period</strong>
+          <span>Click Refresh after the next device upload.</span>
+        </div>
+      ) : (
+        <div className="chart-frame">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={points} margin={{ top: 16, right: 16, bottom: 8, left: -12 }}>
+              <defs>
+                <linearGradient id="moisture-area-gradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-moisture)" stopOpacity={0.34} />
+                  <stop offset="95%" stopColor="var(--chart-moisture)" stopOpacity={0.02} />
+                </linearGradient>
+                <linearGradient id="battery-area-gradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-battery)" stopOpacity={0.26} />
+                  <stop offset="95%" stopColor="var(--chart-battery)" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke="var(--dash-grid)" strokeDasharray="4 4" vertical={false} />
+              <Legend
+                verticalAlign="top"
+                align="right"
+                height={26}
+                iconType="circle"
+                iconSize={9}
+                formatter={(value: string) => (
+                  <span style={{ color: "var(--dash-muted)", fontSize: 11, fontWeight: 600 }}>
+                    {value}
+                  </span>
+                )}
+              />
+              <XAxis
+                type="number"
+                dataKey="timestamp"
+                domain={["dataMin", "dataMax"]}
+                tickFormatter={(value: number) => formatAxisTime(value, timezone)}
+                tick={{ fill: "var(--dash-muted)", fontSize: 11 }}
+                axisLine={{ stroke: "var(--dash-border)" }}
+                tickLine={false}
+                minTickGap={32}
+              />
+              <YAxis
+                type="number"
+                domain={[0, 100]}
+                tickFormatter={(value: number) => `${value}%`}
+                tick={{ fill: "var(--dash-muted)", fontSize: 11 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip
+                cursor={{ stroke: "var(--dash-muted)", strokeDasharray: "4 4" }}
+                content={({ payload }) => {
+                  const point = payload?.[0]?.payload as ReadingPoint | undefined;
+                  if (!point) return null;
+
+                  return (
+                    <div className="chart-tooltip-details">
+                      <strong>{formatTimestamp(point.recordedAt, timezone)}</strong>
+                      <span>{point.moisture.toFixed(1)}% moisture</span>
+                      <span>{point.battery.toFixed(0)}% battery</span>
+                      <span>{point.message || "No message"}</span>
+                    </div>
+                  );
+                }}
+              />
+              <Area
+                name="Soil moisture"
+                type="monotone"
+                dataKey="moisture"
+                stroke="var(--chart-moisture)"
+                strokeWidth={2.5}
+                fill="url(#moisture-area-gradient)"
+                dot={{ r: 3, fill: "var(--chart-moisture)", stroke: "var(--dash-card)", strokeWidth: 2 }}
+                activeDot={{ r: 5, fill: "var(--chart-moisture)", stroke: "var(--dash-card)", strokeWidth: 2 }}
+                connectNulls
+                isAnimationActive={false}
+              />
+              <Area
+                name="Battery"
+                type="monotone"
+                dataKey="battery"
+                stroke="var(--chart-battery)"
+                strokeWidth={2}
+                strokeDasharray="6 4"
+                fill="url(#battery-area-gradient)"
+                dot={false}
+                activeDot={{ r: 5, fill: "var(--chart-battery)", stroke: "var(--dash-card)", strokeWidth: 2 }}
+                connectNulls
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      <div className="chart-summary">
+        <span>
+          <strong>{totalReadings}</strong> readings in period
+        </span>
+        <span>
+          Min <strong>{minimum === null ? "—" : `${minimum.toFixed(1)}%`}</strong>
+        </span>
+        <span>
+          Max <strong>{maximum === null ? "—" : `${maximum.toFixed(1)}%`}</strong>
+        </span>
+        <span>
+          Latest{" "}
+          <strong>{latestReading === null ? "—" : `${latestReading.moisture.toFixed(1)}%`}</strong>
+        </span>
+      </div>
+    </section>
+  );
+}
