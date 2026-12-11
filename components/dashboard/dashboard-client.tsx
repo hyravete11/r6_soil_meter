@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { FiChevronLeft, FiChevronRight, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiChevronDown, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 import { DashboardHeader } from "./dashboard-header";
 import { DashboardTelemetryChart } from "./dashboard-telemetry-chart";
 import { DeleteDeviceDialog } from "./delete-device-dialog";
@@ -41,9 +41,7 @@ export function DashboardClient() {
   const [pendingDelete, setPendingDelete] = useState<Device | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState("");
-  const [tabScroll, setTabScroll] = useState({ left: false, right: false });
   const [gaugeMetric, setGaugeMetric] = useState<GaugeMetric>("moisture");
-  const tabsRef = useRef<HTMLDivElement>(null);
   const openedDialogForEmptyWorkspaceRef = useRef(false);
 
   useEffect(() => {
@@ -99,19 +97,6 @@ export function DashboardClient() {
     void refresh(controller.signal);
     return () => controller.abort();
   }, [refresh]);
-
-  const syncTabArrows = useCallback(() => {
-    const strip = tabsRef.current;
-    if (!strip) return;
-    const furthest = strip.scrollWidth - strip.clientWidth;
-    setTabScroll({ left: strip.scrollLeft > 1, right: strip.scrollLeft < furthest - 1 });
-  }, []);
-
-  useEffect(() => {
-    syncTabArrows();
-    window.addEventListener("resize", syncTabArrows);
-    return () => window.removeEventListener("resize", syncTabArrows);
-  }, [syncTabArrows, devices.length]);
 
   const timezoneOptions = useMemo(() => {
     if (TIMEZONES.includes(timezone as (typeof TIMEZONES)[number])) return TIMEZONES;
@@ -185,12 +170,6 @@ export function DashboardClient() {
     setLatitude(device.latitude === null ? "" : String(device.latitude));
     setLongitude(device.longitude === null ? "" : String(device.longitude));
     setDeviceFormOpen(true);
-  }
-
-  function scrollTabs(direction: -1 | 1) {
-    const strip = tabsRef.current;
-    if (!strip) return;
-    strip.scrollBy({ left: direction * Math.max(strip.clientWidth * 0.75, 160), behavior: "smooth" });
   }
 
   function closeDeviceForm() {
@@ -312,6 +291,63 @@ export function DashboardClient() {
           onThemeChange={changeTheme}
         />
 
+        <section className="device-toolbar" aria-label="Your devices">
+          <div className="device-toolbar-left">
+            <button type="button" className="primary-button device-toolbar-add" onClick={openDeviceForm}>
+              <span aria-hidden="true">
+                <FiPlus />
+              </span>
+              Add device
+            </button>
+          </div>
+
+          <div className="device-toolbar-right">
+            <label className="device-select">
+              <span className="device-select-label">Device</span>
+              <select
+                value={selectedSerialNo}
+                onChange={(event) => setSelectedSerialNo(event.target.value)}
+                disabled={devices.length === 0}
+                aria-label="Select a device"
+              >
+                {devices.length === 0 ? (
+                  <option value="">No devices yet</option>
+                ) : (
+                  devices.map((device) => (
+                    <option key={device.serialNo} value={device.serialNo}>
+                      {device.fieldName || device.serialNo}
+                    </option>
+                  ))
+                )}
+              </select>
+              <span className="device-select-chevron" aria-hidden="true">
+                <FiChevronDown />
+              </span>
+            </label>
+
+            <button
+              type="button"
+              className="device-toolbar-icon"
+              aria-label="Edit device details"
+              title="Edit device"
+              onClick={() => selectedDevice && openEditForm(selectedDevice)}
+              disabled={!selectedDevice}
+            >
+              <FiEdit2 aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="device-toolbar-icon is-danger"
+              aria-label="Delete device"
+              title="Delete device"
+              onClick={() => selectedDevice && askDelete(selectedDevice)}
+              disabled={!selectedDevice}
+            >
+              <FiTrash2 aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+
         <section className="dashboard-top-grid">
           <DashboardTelemetryChart
             apiError={apiError}
@@ -382,84 +418,6 @@ export function DashboardClient() {
               </div>
             </section>
           </div>
-
-          <section className="device-switcher" aria-label="Your devices">
-            <div className="device-tabs-bar">
-              <button
-                type="button"
-                className="device-tabs-arrow"
-                aria-label="Scroll devices left"
-                title="Scroll left"
-                onClick={() => scrollTabs(-1)}
-                disabled={!tabScroll.left}
-              >
-                <FiChevronLeft aria-hidden="true" />
-              </button>
-              <div className="device-tabs" ref={tabsRef} onScroll={syncTabArrows}>
-                {devices.map((device) => {
-                  const label = device.fieldName || device.serialNo;
-                  const isSelected = device.serialNo === selectedSerialNo;
-                  return (
-                    <div key={device.serialNo} className={`device-tab-group${isSelected ? " is-selected" : ""}`}>
-                      <button
-                        type="button"
-                        className="device-tab"
-                        aria-pressed={isSelected}
-                        title={label}
-                        onClick={() => setSelectedSerialNo(device.serialNo)}
-                      >
-                        {label}
-                      </button>
-                      <div className="device-tab-actions">
-                        <button
-                          type="button"
-                          className="device-tab-action"
-                          aria-label={`Edit ${label}`}
-                          title="Edit device"
-                          onClick={() => openEditForm(device)}
-                        >
-                          <FiEdit2 aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="device-tab-action is-danger"
-                          aria-label={`Delete ${label}`}
-                          title="Delete device"
-                          onClick={() => askDelete(device)}
-                        >
-                          <FiTrash2 aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-                <button
-                  type="button"
-                  className="device-add-button"
-                  aria-label="Add device"
-                  title="Add device"
-                  onClick={openDeviceForm}
-                >
-                  <span aria-hidden="true">
-                    <FiPlus />
-                  </span>
-                  <small>
-                    {devices.length} {devices.length === 1 ? "device" : "devices"}
-                  </small>
-                </button>
-              </div>
-              <button
-                type="button"
-                className="device-tabs-arrow"
-                aria-label="Scroll devices right"
-                title="Scroll right"
-                onClick={() => scrollTabs(1)}
-                disabled={!tabScroll.right}
-              >
-                <FiChevronRight aria-hidden="true" />
-              </button>
-            </div>
-          </section>
         </section>
 
         <DeviceRegistrationDialog

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Area,
   AreaChart,
@@ -10,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { FiRefreshCw } from "react-icons/fi";
+import { FiInfo, FiRefreshCw } from "react-icons/fi";
 import type { Device, ReadingPoint } from "./dashboard-types";
 import { formatAxisTime, formatTimestamp } from "./dashboard-utils";
 
@@ -41,6 +42,8 @@ export function DashboardTelemetryChart({
   latestReading,
   onRefresh,
 }: DashboardTelemetryChartProps) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
   return (
     <section
       className="dashboard-card chart-card"
@@ -50,25 +53,43 @@ export function DashboardTelemetryChart({
       <div className="card-heading">
         <div>
           <p className="eyebrow">Soil moisture</p>
-          <h2>Reading history</h2>
+          <h2>{device?.fieldName || "Not specified"}</h2>
           <p className="muted-copy">{timezone} · Last 24 hours</p>
         </div>
-        <button
-          type="button"
-          className="secondary-button chart-refresh-button"
-          onClick={onRefresh}
-          disabled={loading}
-          aria-label={loading ? "Loading latest readings" : "Refresh readings"}
-        >
-          <span aria-hidden="true">
-            <FiRefreshCw />
-          </span>
-          {loading ? "Loading…" : "Refresh"}
-        </button>
+        <div className="chart-heading-actions">
+          <button
+            type="button"
+            className={
+              detailsOpen ? "chart-info-button is-active" : "chart-info-button"
+            }
+            onClick={() => setDetailsOpen((open) => !open)}
+            disabled={!device}
+            aria-expanded={detailsOpen}
+            aria-controls="chart-device-details"
+            aria-label={detailsOpen ? "Hide device details" : "Show device details"}
+            title={detailsOpen ? "Hide device details" : "Show device details"}
+          >
+            <span aria-hidden="true">
+              <FiInfo />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="secondary-button chart-refresh-button"
+            onClick={onRefresh}
+            disabled={loading}
+            aria-label={loading ? "Loading latest readings" : "Refresh readings"}
+          >
+            <span aria-hidden="true">
+              <FiRefreshCw />
+            </span>
+            {loading ? "Loading…" : "Refresh"}
+          </button>
+        </div>
       </div>
 
-      {device && (
-        <dl className="chart-device-details">
+      {device && detailsOpen && (
+        <dl className="chart-device-details" id="chart-device-details">
           <div>
             <dt>Field</dt>
             <dd title={device.fieldName || undefined}>{device.fieldName || "Not specified"}</dd>
