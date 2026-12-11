@@ -8,12 +8,16 @@ import { DeleteDeviceDialog } from "./delete-device-dialog";
 import { DeviceRegistrationDialog } from "./device-registration-dialog";
 import { LocationMap } from "./location-map";
 import { MoistureGauge } from "./moisture-gauge";
-import type { Device, Reading, Theme } from "./dashboard-types";
+import type { Device, GaugeMetric, Reading, Theme } from "./dashboard-types";
 import { formatTimestamp, isDeviceList, isReadingList, isTheme, TIMEZONES, toReadingPoints } from "./dashboard-utils";
 
 const READING_LIMIT = 200;
 const THEME_STORAGE_KEY = "soilmeter:theme";
 const TIMEZONE_STORAGE_KEY = "soilmeter:timezone";
+const GAUGE_METRICS: { value: GaugeMetric; label: string }[] = [
+  { value: "moisture", label: "Moisture" },
+  { value: "battery", label: "Battery" },
+];
 
 export function DashboardClient() {
   const [timezone, setTimezone] = useState("UTC");
@@ -38,6 +42,7 @@ export function DashboardClient() {
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [tabScroll, setTabScroll] = useState({ left: false, right: false });
+  const [gaugeMetric, setGaugeMetric] = useState<GaugeMetric>("moisture");
   const tabsRef = useRef<HTMLDivElement>(null);
   const openedDialogForEmptyWorkspaceRef = useRef(false);
 
@@ -323,11 +328,32 @@ export function DashboardClient() {
           />
 
           <div className="right-stack">
-            <section className="dashboard-card gauge-card" aria-label="Current soil moisture">
-              <MoistureGauge value={latestReading?.moisture ?? null} />
-              <p className="muted-copy">
-                Last reading: {formatTimestamp(latestReading?.recordedAt ?? null, timezone)}
-              </p>
+            <section className="dashboard-card gauge-card" aria-label="Current soil moisture and battery">
+              <div className="gauge-metric-toggle" role="group" aria-label="Choose which reading the gauge shows">
+                {GAUGE_METRICS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={
+                      option.value === gaugeMetric
+                        ? "gauge-metric-button is-active"
+                        : "gauge-metric-button"
+                    }
+                    aria-pressed={option.value === gaugeMetric}
+                    onClick={() => setGaugeMetric(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <MoistureGauge
+                metric={gaugeMetric}
+                value={
+                  gaugeMetric === "battery"
+                    ? latestReading?.battery ?? null
+                    : latestReading?.moisture ?? null
+                }
+              />
             </section>
 
             <section className="dashboard-card location-card" aria-label="Device location">

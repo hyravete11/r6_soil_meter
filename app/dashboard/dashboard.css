@@ -411,6 +411,39 @@
   margin: 0;
 }
 
+.gauge-metric-toggle {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+  border: 1px solid var(--dash-border);
+  border-radius: 11px;
+  background: var(--dash-soft);
+  padding: 3px;
+}
+
+.gauge-metric-button {
+  min-height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dash-muted);
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.gauge-metric-button:hover:not(.is-active) {
+  color: var(--dash-text);
+}
+
+.gauge-metric-button.is-active {
+  background: var(--dash-card);
+  color: var(--dash-primary);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
+}
+
 .moisture-score {
   position: relative;
   width: min(100%, 340px);

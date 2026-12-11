@@ -1,4 +1,7 @@
+import type { GaugeMetric } from "./dashboard-types";
+
 type MoistureGaugeProps = {
+  metric: GaugeMetric;
   value: number | null;
 };
 
@@ -7,6 +10,10 @@ const CENTER_Y = 112;
 const OUTER_RADIUS = 100;
 const INNER_RADIUS = 57;
 const SCORE_COLORS = ["#e7473d", "#f39818", "#e7d926", "#138a35"] as const;
+const METRIC_NAMES: Record<GaugeMetric, string> = {
+  moisture: "Soil moisture",
+  battery: "Battery",
+};
 
 function pointAt(radius: number, degrees: number) {
   const radians = (degrees * Math.PI) / 180;
@@ -31,7 +38,8 @@ function segmentPath(startAngle: number, endAngle: number) {
   ].join(" ");
 }
 
-export function MoistureGauge({ value }: MoistureGaugeProps) {
+export function MoistureGauge({ metric, value }: MoistureGaugeProps) {
+  const metricName = METRIC_NAMES[metric];
   const hasReading = typeof value === "number" && Number.isFinite(value);
   const score = hasReading ? Math.max(0, Math.min(100, value)) : null;
   const displayValue =
@@ -52,8 +60,8 @@ export function MoistureGauge({ value }: MoistureGaugeProps) {
       role="img"
       aria-label={
         score === null
-          ? "No soil moisture reading available"
-          : `Soil moisture ${displayValue} percent out of 100`
+          ? `No ${metricName.toLowerCase()} reading available`
+          : `${metricName} ${displayValue} percent out of 100`
       }
     >
       <svg className="moisture-score-scale" viewBox="0 0 240 126" aria-hidden="true">
@@ -84,7 +92,7 @@ export function MoistureGauge({ value }: MoistureGaugeProps) {
         </text>
       </svg>
       <div className="moisture-score-value" aria-hidden="true">
-        <strong>{score === null ? "No reading" : `moisture: ${displayValue}%`}</strong>
+        <strong>{score === null ? "No reading" : `${metricName}: ${displayValue}%`}</strong>
       </div>
     </div>
   );
