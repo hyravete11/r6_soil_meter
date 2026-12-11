@@ -1,0 +1,93 @@
+import { desc, eq } from "drizzle-orm";
+import type { NextRequest } from "next/server";
+import { db } from "@/index";
+import { devicesTable, readingsTable } from "@/db/schema";
+import { invalidFields, isAuthorized, toNumber, toText } from "@/lib/api-utils";
+
+const MAX_LIMIT = 200;
+const DEFAULT_LIMIT = 20;
+
+/** Recent readings, enriched with the device they came from. */
+export async function GET(request: NextRequest) {
+  const requested = Number(request.nextUrl.searchParams.get("limit"));
+  const limit =
+    Number.isFinite(requested) && requested > 0
+      ? Math.min(Math.floor(requested), MAX_LIMIT)
+      : DEFAULT_LIMIT;
+
+  const readings = await db
+    .select({
+      id: readingsTable.id,
+      serialNo: readingsTable.serialNo,
+      modelNo: devicesTable.modelNo,
+      deviceId: devicesTable.deviceId,
+      moisture: readingsTable.moisture,
+      battery: readingsTable.battery,
+      message: readingsTable.message,
+      recordedAt: readingsTable.recordedAt,
+    })
+    .from(readingsTable)
+    .innerJoin(devicesTable, eq(readingsTable.serialNo, devicesTable.serialNo))
+    .orderBy(desc(readingsTable.recordedAt))
+    .limit(limit);
+
+  return Response.json({ readings });
+}
+
+/**
+ * Ingests one reading. The device only sends its serial number — the model
+ * number and device ID live on the registered device row.
+ */
+export async function POST(request: NextRequest) {
+  if (!isAuthorized(request)) {
+    return Response.json({ error: "Invalid API key" }, { status: 401 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "Request body must be valid JSON" }, { status: 400 });
+  }
+
+  const payload = (body ?? {}) as Record<string, unknown>;
+  const reading = {
+    serialNo: toText(payload.serialNo),
+    moisture: toNumber(payload.moisture),
+    battery: toNumber(payload.battery),
+  };
+
+  if (reading.serialNo === null || reading.moisture === null || reading.battery === null) {
+    return Response.json(
+      { error: `Missing or invalid fields: ${invalidFields(reading).join(", ")}` },
+      { status: 400 },
+    );
+  }
+
+  const [device] = await db
+    .select({ serialNo: devicesTable.serialNo })
+    .from(devicesTable)
+    .where(eq(devicesTable.serialNo, reading.serialNo))
+    .limit(1);
+
+  if (!device) {
+    return Response.json(
+      {
+        error: `Unknown serial number "${reading.serialNo}". Register it with POST /api/devices first.`,
+      },
+      { status: 404 },
+    );
+  }
+
+  const [inserted] = await db
+    .insert(readingsTable)
+    .values({
+      serialNo: reading.serialNo,
+      moisture: reading.moisture,
+      battery: reading.battery,
+      message: toText(payload.message),
+    })
+    .returning();
+
+  return Response.json({ reading: inserted }, { status: 201 });
+}
