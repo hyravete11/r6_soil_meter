@@ -15,6 +15,11 @@ export async function GET() {
  * Registers a soil meter. A device is identified by its serial number, so the
  * model number and device ID are entered here (by an admin) instead of being
  * repeated in every reading the hardware sends.
+ *
+ * Accepts JSON, form-urlencoded, or query-string bodies:
+ *   curl -X POST https://soil-meter.netlify.app/api/devices \
+ *     -H "Content-Type: application/json" \
+ *     -d '{"serialNo":"R6L-SMS1-0004","modelNo":"R6L-SMS1-V2.0","deviceId":"861234567890126"}'
  */
 export async function POST(request: NextRequest) {
   if (!isAuthorized(request)) {

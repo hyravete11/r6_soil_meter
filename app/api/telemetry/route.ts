@@ -37,6 +37,15 @@ export async function GET(request: NextRequest) {
 /**
  * Ingests one reading. The device only sends its serial number — the model
  * number and device ID live on the registered device row.
+ *
+ * Accepts JSON, form-urlencoded, or query-string bodies:
+ *   curl -X POST https://soil-meter.netlify.app/api/telemetry \
+ *     -H "Content-Type: application/json" \
+ *     -d '{"serialNo":"R6L-SMS1-0001","moisture":42.5,"battery":87,"message":"Sensor OK"}'
+ *
+ *   curl -X POST https://soil-meter.netlify.app/api/telemetry \
+ *     -H "Content-Type: application/x-www-form-urlencoded" \
+ *     -d "serialNo=R6L-SMS1-0001&moisture=42.5&battery=87&message=Sensor+OK"
  */
 export async function POST(request: NextRequest) {
   if (!isAuthorized(request)) {
