@@ -2,7 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { db } from "@/index";
 import { devicesTable, readingsTable } from "@/db/schema";
-import { invalidFields, isAuthorized, toNumber, toText } from "@/lib/api-utils";
+import { invalidFields, isAuthorized, parseTelemetryPayload, toNumber, toText } from "@/lib/api-utils";
 
 const MAX_LIMIT = 200;
 const DEFAULT_LIMIT = 20;
@@ -43,14 +43,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "Invalid API key" }, { status: 401 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Request body must be valid JSON" }, { status: 400 });
-  }
-
-  const payload = (body ?? {}) as Record<string, unknown>;
+  const payload = await parseTelemetryPayload(request);
   const reading = {
     serialNo: toText(payload.serialNo),
     moisture: toNumber(payload.moisture),

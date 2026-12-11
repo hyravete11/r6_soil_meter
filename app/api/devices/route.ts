@@ -2,7 +2,7 @@ import { asc, eq, or } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { db } from "@/index";
 import { devicesTable } from "@/db/schema";
-import { invalidFields, isAuthorized, toText } from "@/lib/api-utils";
+import { invalidFields, isAuthorized, parseTelemetryPayload, toText } from "@/lib/api-utils";
 
 /** Lists every registered soil meter. */
 export async function GET() {
@@ -21,14 +21,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "Invalid API key" }, { status: 401 });
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Request body must be valid JSON" }, { status: 400 });
-  }
-
-  const payload = (body ?? {}) as Record<string, unknown>;
+  const payload = await parseTelemetryPayload(request);
   const device = {
     serialNo: toText(payload.serialNo),
     modelNo: toText(payload.modelNo),
