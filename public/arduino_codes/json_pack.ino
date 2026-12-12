@@ -11,6 +11,8 @@
  *   Soil sensor AO -> GP26 (ADC0)      Battery divider -> GP27 (ADC1)
  */
 
+ 
+
 #define DEVICE_SERIAL   "R6L-SMS1-0001"      // must already be registered in the DB
 #define APN             "internet"           // your SIM APN
 #define HOST            "soil-meter.netlify.app"
