@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { FiChevronDown, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
 import { DashboardHeader } from "./dashboard-header";
 import { DashboardTelemetryChart } from "./dashboard-telemetry-chart";
 import { DeleteDeviceDialog } from "./delete-device-dialog";
@@ -14,6 +22,10 @@ import { formatTimestamp, isDeviceList, isReadingList, isTheme, TIMEZONES, toRea
 const READING_LIMIT = 200;
 const THEME_STORAGE_KEY = "soilmeter:theme";
 const TIMEZONE_STORAGE_KEY = "soilmeter:timezone";
+/** How often the dashboard checks for the reading a "read now" request asked for. */
+const READ_NOW_POLL_MS = 4000;
+/** How many times it checks before giving up (about 90 seconds). */
+const READ_NOW_ATTEMPTS = 23;
 const GAUGE_METRICS: { value: GaugeMetric; label: string }[] = [
   { value: "moisture", label: "Moisture" },
   { value: "battery", label: "Battery" },
@@ -42,7 +54,10 @@ export function DashboardClient() {
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [gaugeMetric, setGaugeMetric] = useState<GaugeMetric>("moisture");
+  const [readNowPending, setReadNowPending] = useState(false);
+  const [readNowMessage, setReadNowMessage] = useState("");
   const openedDialogForEmptyWorkspaceRef = useRef(false);
+  const readNowPollRef = useRef<number | null>(null);
 
   useEffect(() => {
     const storedTimezone = window.localStorage.getItem(TIMEZONE_STORAGE_KEY);
@@ -92,11 +107,21 @@ export function DashboardClient() {
     }
   }, []);
 
+  /** Stops whatever poll is waiting for a requested reading to show up. */
+  const stopReadNowPolling = useCallback(() => {
+    if (readNowPollRef.current !== null) {
+      window.clearTimeout(readNowPollRef.current);
+      readNowPollRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     void refresh(controller.signal);
     return () => controller.abort();
   }, [refresh]);
+
+  useEffect(() => stopReadNowPolling, [stopReadNowPolling]);
 
   const timezoneOptions = useMemo(() => {
     if (TIMEZONES.includes(timezone as (typeof TIMEZONES)[number])) return TIMEZONES;
@@ -280,6 +305,90 @@ export function DashboardClient() {
     }
   }
 
+  /**
+   * Queues a "read now" request for the selected meter, then waits for the fresh
+   * reading it triggers so the chart and gauge pick it up on their own.
+   */
+  async function requestReading() {
+    if (!selectedDevice || readNowPending) return;
+
+    const serialNo = selectedDevice.serialNo;
+    const previousId = latestReading?.id ?? null;
+
+    stopReadNowPolling();
+    setReadNowPending(true);
+    setReadNowMessage("Asking the device for a reading…");
+
+    try {
+      const response = await fetch("/api/telemetry/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ serialNo }),
+      });
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => null);
+        const message =
+          payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+            ? payload.error
+            : "Unable to reach this device.";
+        throw new Error(message);
+      }
+
+      setReadNowMessage("Waiting for the device to send a fresh reading…");
+      waitForRequestedReading(serialNo, previousId, READ_NOW_ATTEMPTS);
+    } catch (error) {
+      setReadNowPending(false);
+      setReadNowMessage(error instanceof Error ? error.message : "Unable to reach this device.");
+    }
+  }
+
+  /** Polls the readings until one from this meter arrives, or the wait runs out. */
+  function waitForRequestedReading(
+    serialNo: string,
+    previousId: number | null,
+    attemptsLeft: number,
+  ) {
+    readNowPollRef.current = window.setTimeout(async () => {
+      readNowPollRef.current = null;
+
+      try {
+        const response = await fetch("/api/telemetry?limit=1", { cache: "no-store" });
+        if (response.ok) {
+          const payload: unknown = await response.json();
+          const newest = isReadingList(payload) ? payload.readings[0] : undefined;
+          const isFresh =
+            newest &&
+            newest.serialNo === serialNo &&
+            (previousId === null || newest.id > previousId);
+
+          if (isFresh) {
+            setReadNowPending(false);
+            setReadNowMessage("Fresh reading received.");
+            void refresh();
+            return;
+          }
+        }
+      } catch {
+        // A dropped poll is not fatal: keep waiting while attempts remain.
+      }
+
+      if (attemptsLeft <= 1) {
+        setReadNowPending(false);
+        setReadNowMessage("No reading arrived in time. The device may be offline — try again.");
+        return;
+      }
+
+      waitForRequestedReading(serialNo, previousId, attemptsLeft - 1);
+    }, READ_NOW_POLL_MS);
+  }
+
+  function changeSelectedDevice(nextSerialNo: string) {
+    stopReadNowPolling();
+    setReadNowPending(false);
+    setReadNowMessage("");
+    setSelectedSerialNo(nextSerialNo);
+  }
+
   return (
     <main className="dashboard-shell" data-theme={theme}>
       <div className="dashboard-container">
@@ -291,77 +400,85 @@ export function DashboardClient() {
           onThemeChange={changeTheme}
         />
 
-        <section className="device-toolbar" aria-label="Your devices">
-          <div className="device-toolbar-left">
-            <button type="button" className="primary-button device-toolbar-add" onClick={openDeviceForm}>
-              <span aria-hidden="true">
-                <FiPlus />
-              </span>
-              Add device
-            </button>
-          </div>
-
-          <div className="device-toolbar-right">
-            <label className="device-select">
-              <span className="device-select-label">Device</span>
-              <select
-                value={selectedSerialNo}
-                onChange={(event) => setSelectedSerialNo(event.target.value)}
-                disabled={devices.length === 0}
-                aria-label="Select a device"
-              >
-                {devices.length === 0 ? (
-                  <option value="">No devices yet</option>
-                ) : (
-                  devices.map((device) => (
-                    <option key={device.serialNo} value={device.serialNo}>
-                      {device.fieldName || device.serialNo}
-                    </option>
-                  ))
-                )}
-              </select>
-              <span className="device-select-chevron" aria-hidden="true">
-                <FiChevronDown />
-              </span>
-            </label>
-
-            <button
-              type="button"
-              className="device-toolbar-icon"
-              aria-label="Edit device details"
-              title="Edit device"
-              onClick={() => selectedDevice && openEditForm(selectedDevice)}
-              disabled={!selectedDevice}
-            >
-              <FiEdit2 aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="device-toolbar-icon is-danger"
-              aria-label="Delete device"
-              title="Delete device"
-              onClick={() => selectedDevice && askDelete(selectedDevice)}
-              disabled={!selectedDevice}
-            >
-              <FiTrash2 aria-hidden="true" />
-            </button>
-          </div>
-        </section>
-
         <section className="dashboard-top-grid">
-          <DashboardTelemetryChart
-            apiError={apiError}
-            device={selectedDevice}
-            deviceCount={devices.length}
-            loading={loading}
-            points={devicePoints}
-            totalReadings={devicePoints.length}
-            timezone={timezone}
-            minimum={minimum}
-            maximum={maximum}
-            latestReading={latestReading}
-            onRefresh={() => void refresh()}
-          />
+          <div className="dashboard-main-column">
+            <section className="device-toolbar" aria-label="Your devices">
+              <div className="device-toolbar-left">
+                <button type="button" className="primary-button device-toolbar-add" onClick={openDeviceForm}>
+                  <span className="device-toolbar-add-icon" aria-hidden="true">
+                    <FiPlus />
+                  </span>
+                  Add<span className="device-toolbar-add-suffix"> device</span>
+                </button>
+              </div>
+
+              <div className="device-toolbar-right">
+                <Combobox
+                  items={devices}
+                  itemToStringLabel={(device) => device.fieldName || device.serialNo}
+                  itemToStringValue={(device) => device.fieldName || device.serialNo}
+                  value={selectedDevice}
+                  onValueChange={(device) => changeSelectedDevice(device?.serialNo ?? "")}
+                  disabled={devices.length === 0}
+                >
+                  <ComboboxInput
+                    aria-label="Select a device"
+                    placeholder={devices.length === 0 ? "No devices yet" : "Select a device"}
+                    disabled={devices.length === 0}
+                    className="device-combobox"
+                  />
+                  <ComboboxContent>
+                    <ComboboxEmpty>No devices found.</ComboboxEmpty>
+                    <ComboboxList>
+                      {(device) => (
+                        <ComboboxItem key={device.serialNo} value={device}>
+                          {device.fieldName || device.serialNo}
+                        </ComboboxItem>
+                      )}
+                    </ComboboxList>
+                  </ComboboxContent>
+                </Combobox>
+
+                <button
+                  type="button"
+                  className="device-toolbar-icon"
+                  aria-label="Edit device details"
+                  title="Edit device"
+                  onClick={() => selectedDevice && openEditForm(selectedDevice)}
+                  disabled={!selectedDevice}
+                >
+                  <FiEdit2 aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="device-toolbar-icon is-danger"
+                  aria-label="Delete device"
+                  title="Delete device"
+                  onClick={() => selectedDevice && askDelete(selectedDevice)}
+                  disabled={!selectedDevice}
+                >
+                  <FiTrash2 aria-hidden="true" />
+                </button>
+              </div>
+            </section>
+
+            <DashboardTelemetryChart
+              apiError={apiError}
+              device={selectedDevice}
+              deviceCount={devices.length}
+              loading={loading}
+              points={devicePoints}
+              totalReadings={devicePoints.length}
+              timezone={timezone}
+              minimum={minimum}
+              maximum={maximum}
+              latestReading={latestReading}
+              readNowPending={readNowPending}
+              readNowMessage={readNowMessage}
+              onRequestReading={() => void requestReading()}
+              onRefresh={() => void refresh()}
+            />
+          </div>
 
           <div className="right-stack">
             <section className="dashboard-card gauge-card" aria-label="Current soil moisture and battery">

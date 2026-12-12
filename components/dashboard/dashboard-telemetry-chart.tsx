@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { FiInfo, FiRefreshCw } from "react-icons/fi";
+import { FiInfo, FiRadio, FiRefreshCw } from "react-icons/fi";
 import type { Device, ReadingPoint } from "./dashboard-types";
 import { formatAxisTime, formatTimestamp } from "./dashboard-utils";
 
@@ -26,6 +26,9 @@ type DashboardTelemetryChartProps = {
   minimum: number | null;
   maximum: number | null;
   latestReading: ReadingPoint | null;
+  readNowPending: boolean;
+  readNowMessage: string;
+  onRequestReading: () => void;
   onRefresh: () => void;
 };
 
@@ -40,6 +43,9 @@ export function DashboardTelemetryChart({
   minimum,
   maximum,
   latestReading,
+  readNowPending,
+  readNowMessage,
+  onRequestReading,
   onRefresh,
 }: DashboardTelemetryChartProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -59,6 +65,18 @@ export function DashboardTelemetryChart({
         <div className="chart-heading-actions">
           <button
             type="button"
+            className="secondary-button chart-read-button"
+            onClick={onRequestReading}
+            disabled={!device || readNowPending}
+            aria-label={readNowPending ? "Waiting for a reading from the device" : "Ask the device to read now"}
+          >
+            <span className="chart-action-icon" aria-hidden="true">
+              <FiRadio />
+            </span>
+            <span className="chart-read-label">{readNowPending ? "Waiting…" : "Read now"}</span>
+          </button>
+          <button
+            type="button"
             className={
               detailsOpen ? "chart-info-button is-active" : "chart-info-button"
             }
@@ -69,9 +87,10 @@ export function DashboardTelemetryChart({
             aria-label={detailsOpen ? "Hide device details" : "Show device details"}
             title={detailsOpen ? "Hide device details" : "Show device details"}
           >
-            <span aria-hidden="true">
+            <span className="chart-action-icon" aria-hidden="true">
               <FiInfo />
             </span>
+            <span className="chart-info-label">Info</span>
           </button>
           <button
             type="button"
@@ -80,10 +99,10 @@ export function DashboardTelemetryChart({
             disabled={loading}
             aria-label={loading ? "Loading latest readings" : "Refresh readings"}
           >
-            <span aria-hidden="true">
+            <span className="chart-action-icon" aria-hidden="true">
               <FiRefreshCw />
             </span>
-            {loading ? "Loading…" : "Refresh"}
+            <span className="chart-refresh-label">{loading ? "Loading…" : "Refresh"}</span>
           </button>
         </div>
       </div>
@@ -112,6 +131,12 @@ export function DashboardTelemetryChart({
       {apiError && (
         <p className="inline-error" role="alert">
           {apiError}
+        </p>
+      )}
+
+      {readNowMessage && (
+        <p className="read-now-status" role="status">
+          {readNowMessage}
         </p>
       )}
 

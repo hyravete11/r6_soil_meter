@@ -35,6 +35,22 @@ export const readingsTable = pgTable("readings", {
 });
 
 /**
+ * A dashboard "read now" request. The meter is never reachable directly, so
+ * asking it to take a reading means queueing the request here: the meter picks
+ * it up on its next poll, reads the sensor straight away and pushes the reading
+ * that fulfils the request.
+ */
+export const readRequestsTable = pgTable("read_requests", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  serialNo: varchar({ length: 100 })
+    .notNull()
+    .references(() => devicesTable.serialNo, { onDelete: "cascade" }),
+  requestedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  /** Set once a reading from this meter answers the request. */
+  fulfilledAt: timestamp({ withTimezone: true }),
+});
+
+/**
  * Where a registered meter sits and what it grows, entered on the dashboard.
  * Keyed by serial number, so a device is looked up by the number it reports and
  * the coordinates are ready for the Google Maps embed.

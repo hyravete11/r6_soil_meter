@@ -206,6 +206,15 @@
   gap: 12px;
 }
 
+.dashboard-main-column {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
 .dashboard-card {
   min-width: 0;
   border: 1px solid var(--dash-border);
@@ -365,16 +374,19 @@
 }
 
 .chart-info-button {
-  display: grid;
-  width: 36px;
-  height: 36px;
+  display: inline-flex;
+  min-height: 36px;
   flex: none;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   border: 1px solid var(--dash-border);
   border-radius: 9px;
   background: var(--dash-card);
   color: var(--dash-primary);
-  font-size: 18px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 650;
   line-height: 1;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;
@@ -401,9 +413,25 @@
   color: var(--dash-primary);
 }
 
-.chart-refresh-button > span {
+/* "Read now": queues an on-demand reading request for the meter. */
+.chart-read-button {
+  min-height: 36px;
+  gap: 7px;
+  border-color: var(--dash-border);
+  color: var(--dash-primary);
+  white-space: nowrap;
+}
+
+.chart-action-icon {
   font-size: 18px;
   line-height: 1;
+}
+
+.read-now-status {
+  margin: 10px 0 0;
+  color: var(--dash-accent);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .chart-frame {
@@ -496,6 +524,22 @@
 .moisture-score-needle,
 .moisture-score-hub {
   fill: #111827;
+}
+
+/* Sweeps from 0 with a slight overshoot, then settles on the reading. */
+.moisture-score-needle {
+  transform-box: view-box;
+  transform-origin: 120px 112px;
+  animation: moisture-needle-sweep 1100ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes moisture-needle-sweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(var(--needle-rotation, 0deg));
+  }
 }
 
 .moisture-score-endpoint {
@@ -624,7 +668,7 @@
 /* Device toolbar: add button on the left, device picker on the right. */
 .device-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 14px;
@@ -632,7 +676,6 @@
   border: 1px solid var(--dash-border);
   border-radius: 14px;
   background: var(--dash-card);
-  margin-bottom: 12px;
   padding: 10px 12px;
 }
 
@@ -657,63 +700,16 @@
   white-space: nowrap;
 }
 
-.device-toolbar-add > span {
+.device-toolbar-add-icon {
   font-size: 18px;
   line-height: 1;
 }
 
-.device-select {
-  position: relative;
-  display: flex;
+.device-combobox {
+  width: 260px;
   min-width: 0;
-  max-width: 320px;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--dash-border);
-  border-radius: 11px;
-  background: var(--dash-soft);
-  padding: 6px 30px 6px 12px;
-}
-
-.device-select-label {
-  flex: none;
-  color: var(--dash-muted);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.device-select select {
-  min-width: 0;
-  flex: 1 1 auto;
-  border: 0;
-  background: transparent;
-  color: var(--dash-text);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  appearance: none;
-  cursor: pointer;
-}
-
-.device-select select:disabled {
-  color: var(--dash-muted);
-  cursor: not-allowed;
-}
-
-.device-select-chevron {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  display: grid;
-  place-items: center;
-  color: var(--dash-muted);
-  font-size: 16px;
-  pointer-events: none;
-  transform: translateY(-50%);
+  flex: 0 1 auto;
+  height: 40px;
 }
 
 .device-toolbar-icon {
@@ -1121,13 +1117,16 @@
     grid-template-rows: auto;
   }
 
-  .chart-card,
+  .dashboard-main-column,
   .right-stack {
     grid-column: 1;
   }
 
-  .chart-card {
+  .dashboard-main-column {
     grid-row: 1;
+  }
+
+  .chart-card {
     min-height: 0;
   }
 
@@ -1214,6 +1213,20 @@
     grid-template-columns: 1fr 1fr;
   }
 
+  /* Mobile: the labelled chart actions collapse to their icons. */
+  .chart-info-label,
+  .chart-read-label,
+  .chart-refresh-label {
+    display: none;
+  }
+
+  .chart-info-button,
+  .chart-read-button,
+  .chart-refresh-button {
+    width: 36px;
+    padding: 0;
+  }
+
   .right-stack {
     grid-template-columns: 1fr;
   }
@@ -1228,16 +1241,21 @@
     padding: 8px 10px;
   }
 
+  .device-toolbar-left {
+    flex: none;
+  }
+
   .device-toolbar-right {
     gap: 6px;
   }
 
-  .device-select {
-    max-width: none;
-    padding-right: 26px;
+  .device-combobox {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 auto;
   }
 
-  .device-select-label {
+  .device-toolbar-add-suffix {
     display: none;
   }
 

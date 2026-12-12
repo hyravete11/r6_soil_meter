@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { GaugeMetric } from "./dashboard-types";
 
 type MoistureGaugeProps = {
@@ -9,6 +10,8 @@ const CENTER_X = 120;
 const CENTER_Y = 112;
 const OUTER_RADIUS = 100;
 const INNER_RADIUS = 57;
+const NEEDLE_RADIUS = 80;
+const NEEDLE_ANGLE_PER_POINT = 1.8;
 const SCORE_COLORS = ["#e7473d", "#f39818", "#e7d926", "#138a35"] as const;
 const METRIC_NAMES: Record<GaugeMetric, string> = {
   moisture: "Soil moisture",
@@ -38,21 +41,25 @@ function segmentPath(startAngle: number, endAngle: number) {
   ].join(" ");
 }
 
+// The needle is drawn once pointing left (score 0) and rotated to the reading.
+const NEEDLE_TIP = pointAt(NEEDLE_RADIUS, 180);
+const NEEDLE_PATH = [
+  `M ${NEEDLE_TIP.x} ${NEEDLE_TIP.y}`,
+  `L ${CENTER_X} ${CENTER_Y - 3}`,
+  `L ${CENTER_X} ${CENTER_Y + 3}`,
+  "Z",
+].join(" ");
+
 export function MoistureGauge({ metric, value }: MoistureGaugeProps) {
   const metricName = METRIC_NAMES[metric];
   const hasReading = typeof value === "number" && Number.isFinite(value);
   const score = hasReading ? Math.max(0, Math.min(100, value)) : null;
   const displayValue =
     score === null ? "—" : Number.isInteger(score) ? score.toFixed(0) : score.toFixed(1);
-  const needleAngle = score === null ? null : 180 + score * 1.8;
-  const needleTip = needleAngle === null ? null : pointAt(80, needleAngle);
-  const needleNormal =
-    needleAngle === null
-      ? null
-      : {
-          x: -Math.sin((needleAngle * Math.PI) / 180) * 3,
-          y: Math.cos((needleAngle * Math.PI) / 180) * 3,
-        };
+  const needleStyle =
+    score === null
+      ? undefined
+      : ({ "--needle-rotation": `${score * NEEDLE_ANGLE_PER_POINT}deg` } as CSSProperties);
 
   return (
     <div
@@ -72,15 +79,12 @@ export function MoistureGauge({ metric, value }: MoistureGaugeProps) {
             <path key={color} d={segmentPath(startAngle, startAngle + 45)} fill={color} />
           );
         })}
-        {needleTip && needleNormal && (
+        {score !== null && (
           <path
+            key={score}
             className="moisture-score-needle"
-            d={[
-              `M ${needleTip.x} ${needleTip.y}`,
-              `L ${CENTER_X + needleNormal.x} ${CENTER_Y + needleNormal.y}`,
-              `L ${CENTER_X - needleNormal.x} ${CENTER_Y - needleNormal.y}`,
-              "Z",
-            ].join(" ")}
+            d={NEEDLE_PATH}
+            style={needleStyle}
           />
         )}
         <circle className="moisture-score-hub" cx={CENTER_X} cy={CENTER_Y} r="7" />

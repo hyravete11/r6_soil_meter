@@ -1,7 +1,7 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { db } from "@/index";
-import { devicesTable, readingsTable } from "@/db/schema";
+import { devicesTable, readRequestsTable, readingsTable } from "@/db/schema";
 import { invalidFields, isAuthorized, parseTelemetryPayload, toNumber, toText } from "@/lib/api-utils";
 
 const MAX_LIMIT = 200;
@@ -90,6 +90,17 @@ export async function POST(request: NextRequest) {
       message: toText(payload.message),
     })
     .returning();
+
+  // This reading answers any "read now" requests still waiting for this meter.
+  await db
+    .update(readRequestsTable)
+    .set({ fulfilledAt: inserted.recordedAt })
+    .where(
+      and(
+        eq(readRequestsTable.serialNo, reading.serialNo),
+        isNull(readRequestsTable.fulfilledAt),
+      ),
+    );
 
   return Response.json({ reading: inserted }, { status: 201 });
 }
