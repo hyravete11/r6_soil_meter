@@ -42,7 +42,8 @@ export function DashboardHeader({
     <header className="dashboard-header">
       <Link href="/" className="dashboard-brand" aria-label="SoilMeter V1 home">
         <span className="dashboard-brand-mark" aria-hidden="true">
-          <FiFeather aria-hidden="true" />
+          <img src="/robo6_logo.jpeg" alt="SoilMeter V1" />
+        
         </span>
         <span className="dashboard-brand-name">
           SoilMeter 

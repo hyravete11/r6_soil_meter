@@ -10,21 +10,7 @@ export default function Home() {
     <div className="flex flex-1 flex-col bg-[#FAF9F2]">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-6 px-6 py-5">
         <Link href="/" className="flex items-center gap-2.5">
-          <span className="flex size-9 items-center justify-center rounded-full bg-[#1F4A2C] text-[#E4EDD8]">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.6}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="size-4.5"
-              aria-hidden="true"
-            >
-              <path d="M19.5 4.5c0 8.3-5.2 13.5-13.5 13.5H4.5C4.5 9.7 9.7 4.5 18 4.5h1.5Z" />
-              <path d="M4.5 20.5c2.5-4 5.5-6.5 9.5-8.5" />
-            </svg>
-          </span>
+          <img src="/robo6_logo.jpeg" className="w-10 h-10 rounded-md" alt="SoilMeter V1" />
           <span className="text-lg font-semibold tracking-tight text-[#1F4A2C]">soilmeter</span>
         </Link>
 
