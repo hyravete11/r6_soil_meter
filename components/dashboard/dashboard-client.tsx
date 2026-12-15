@@ -506,6 +506,7 @@ export function DashboardClient() {
                     ? latestReading?.battery ?? null
                     : latestReading?.moisture ?? null
                 }
+                voltage={latestReading?.battery_voltage ?? null}
               />
             </section>
 

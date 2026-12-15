@@ -23,6 +23,8 @@ export type Reading = {
   deviceId: string;
   moisture: number;
   battery: number;
+  /** Battery voltage in volts. */
+  battery_voltage: number;
   message: string | null;
   recordedAt: string;
 };

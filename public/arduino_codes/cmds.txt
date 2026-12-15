@@ -6,7 +6,7 @@ curl -X POST "https://robo6-meter.netlify.app/api/telemetry" \
   -d '{"serialNo":"R6L-SMS1-0001","moisture":42.5,"battery":87,"message":"Sensor OK"}'
 
   PowerShell
-'{"serialNo":"R6L-SMS1-0001","moisture":42.5,"battery_voltage":7.9,"battery":87,"message":"Sensor OK"}' | Set-Content -Encoding ascii body.json
+'{"serialNo":"R6L-SMS1-0001","moisture":42.5,"battery_voltage":7.92,"battery":87,"message":"Sensor OK"}' | Set-Content -Encoding ascii body.json
 curl.exe -X POST "https://robo6-soil-meter.netlify.app/api/telemetry" -H "Content-Type: application/json" -d "@body.json"
 
 

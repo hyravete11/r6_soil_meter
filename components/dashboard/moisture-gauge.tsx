@@ -4,6 +4,8 @@ import type { GaugeMetric } from "./dashboard-types";
 type MoistureGaugeProps = {
   metric: GaugeMetric;
   value: number | null;
+  /** Battery voltage in volts, shown with the battery reading. */
+  voltage: number | null;
 };
 
 const CENTER_X = 120;
@@ -50,27 +52,29 @@ const NEEDLE_PATH = [
   "Z",
 ].join(" ");
 
-export function MoistureGauge({ metric, value }: MoistureGaugeProps) {
+export function MoistureGauge({ metric, value, voltage }: MoistureGaugeProps) {
   const metricName = METRIC_NAMES[metric];
   const hasReading = typeof value === "number" && Number.isFinite(value);
   const score = hasReading ? Math.max(0, Math.min(100, value)) : null;
   const displayValue =
     score === null ? "—" : Number.isInteger(score) ? score.toFixed(0) : score.toFixed(1);
+  // Voltage belongs to the battery reading, so the moisture view leaves it out.
+  const hasVoltage =
+    metric === "battery" && typeof voltage === "number" && Number.isFinite(voltage);
+  const voltageText = hasVoltage ? `${voltage.toFixed(2)} V` : null;
   const needleStyle =
     score === null
       ? undefined
       : ({ "--needle-rotation": `${score * NEEDLE_ANGLE_PER_POINT}deg` } as CSSProperties);
+  const readingDescription =
+    score === null
+      ? `No ${metricName.toLowerCase()} reading available`
+      : `${metricName} ${displayValue} percent out of 100${
+          hasVoltage ? `, ${voltage.toFixed(2)} volts` : ""
+        }`;
 
   return (
-    <div
-      className="moisture-score"
-      role="img"
-      aria-label={
-        score === null
-          ? `No ${metricName.toLowerCase()} reading available`
-          : `${metricName} ${displayValue} percent out of 100`
-      }
-    >
+    <div className="moisture-score" role="img" aria-label={readingDescription}>
       <svg className="moisture-score-scale" viewBox="0 0 240 126" aria-hidden="true">
         {SCORE_COLORS.map((color, index) => {
           const startAngle = 180 + index * 45;
@@ -96,7 +100,11 @@ export function MoistureGauge({ metric, value }: MoistureGaugeProps) {
         </text>
       </svg>
       <div className="moisture-score-value" aria-hidden="true">
-        <strong>{score === null ? "No reading" : `${metricName}: ${displayValue}%`}</strong>
+        <strong>
+          {score === null
+            ? "No reading"
+            : `${metricName}: ${displayValue}%${hasVoltage ? ` / ${voltageText}` : ""}`}
+        </strong>
       </div>
     </div>
   );
