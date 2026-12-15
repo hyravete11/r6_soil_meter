@@ -259,8 +259,8 @@ export function DashboardTelemetryChart({
                   strokeDasharray="4 4"
                   label={{
                     value: "No data",
-                    position: "insideTop",
-                    offset: 8,
+                    position: "center",
+                    angle: -90,
                     fill: "var(--dash-bg)",
                     fontSize: 10,
                     fontWeight: 700,
