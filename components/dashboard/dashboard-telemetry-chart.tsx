@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
   CartesianGrid,
   Legend,
+  ReferenceArea,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -13,7 +14,7 @@ import {
 } from "recharts";
 import { FiInfo, FiRadio, FiRefreshCw } from "react-icons/fi";
 import type { Device, ReadingPoint } from "./dashboard-types";
-import { formatAxisTime, formatTimestamp } from "./dashboard-utils";
+import { findReadingGaps, formatAxisTime, formatTimestamp } from "./dashboard-utils";
 
 type DashboardTelemetryChartProps = {
   apiError: string;
@@ -49,6 +50,8 @@ export function DashboardTelemetryChart({
   onRefresh,
 }: DashboardTelemetryChartProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** Stretches where the meter skipped uploads, shaded red on the chart. */
+  const gaps = useMemo(() => findReadingGaps(points), [points]);
 
   return (
     <section
@@ -169,6 +172,7 @@ export function DashboardTelemetryChart({
                 </linearGradient>
               </defs>
               <CartesianGrid stroke="var(--dash-grid)" strokeDasharray="4 4" vertical={false} />
+              
               <Legend
                 verticalAlign="top"
                 align="right"
@@ -240,6 +244,29 @@ export function DashboardTelemetryChart({
                 connectNulls
                 isAnimationActive={false}
               />
+
+              {gaps.map((gap) => (
+                <ReferenceArea
+                  key={gap.start}
+                  x1={gap.start}
+                  x2={gap.end}
+                  y1={0}
+                  y2={100}
+                  fill="var(--chart-gap)"
+                  fillOpacity={1}
+                  stroke="var(--chart-gap)"
+                  strokeOpacity={0.45}
+                  strokeDasharray="4 4"
+                  label={{
+                    value: "No data",
+                    position: "insideTop",
+                    offset: 8,
+                    fill: "var(--dash-bg)",
+                    fontSize: 10,
+                    fontWeight: 700,
+                  }}
+                />
+              ))}
             </AreaChart>
           </ResponsiveContainer>
         </div>

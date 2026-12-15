@@ -30,6 +30,8 @@ export const readingsTable = pgTable("readings", {
   moisture: real().notNull(),
   /** Battery level in percent (0-100). */
   battery: real().notNull(),
+  /** Battery voltage in volts. */
+  battery_voltage: real().notNull(),
   message: text(),
   recordedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
 });

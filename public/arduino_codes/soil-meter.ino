@@ -555,6 +555,7 @@ bool sendTelemetry(const String &messageType) {
     "{\"serialNo\":\"" + String(SERIAL_NO) +
     "\",\"moisture\":" + String(latestMoisture, 2) +
     ",\"battery\":" + String(latestBattery, 1) +
+    ",\"battery_voltage\":" + String(latestBatteryVolt, 2) +
     ",\"message\":\"" + escapeJSON(messageType) + "\"}";
 
   Serial.println("\n========== SENDING DATA ==========");

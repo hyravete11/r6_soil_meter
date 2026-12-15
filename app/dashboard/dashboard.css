@@ -1,6 +1,7 @@
 .dashboard-shell {
   --chart-moisture: #23845d;
   --chart-battery: #d97706;
+  --chart-gap: #dc2626;
   --dash-bg: #f0fcf4;
   --dash-card: #ffffff;
   --dash-primary: #14532d;
@@ -20,6 +21,7 @@
 .dashboard-shell[data-theme="dark"] {
   --chart-moisture: #4ade80;
   --chart-battery: #fbbf24;
+  --chart-gap: #f87171;
   --dash-bg: #0b1712;
   --dash-card: #14251c;
   --dash-primary: #4ade80;
@@ -36,6 +38,7 @@
   .dashboard-shell[data-theme="system"] {
     --chart-moisture: #4ade80;
     --chart-battery: #fbbf24;
+  --chart-gap: #f87171;
     --dash-bg: #0b1712;
     --dash-card: #14251c;
     --dash-primary: #4ade80;

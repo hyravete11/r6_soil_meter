@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
       deviceId: devicesTable.deviceId,
       moisture: readingsTable.moisture,
       battery: readingsTable.battery,
+      battery_voltage: readingsTable.battery_voltage,
       message: readingsTable.message,
       recordedAt: readingsTable.recordedAt,
     })
@@ -41,11 +42,11 @@ export async function GET(request: NextRequest) {
  * Accepts JSON, form-urlencoded, or query-string bodies:
  *   curl -X POST https://soil-meter.netlify.app/api/telemetry \
  *     -H "Content-Type: application/json" \
- *     -d '{"serialNo":"R6L-SMS1-0001","moisture":42.5,"battery":87,"message":"Sensor OK"}'
+ *     -d '{"serialNo":"R6L-SMS1-0001","moisture":42.5,"battery":87,"battery_voltage":7.4,"message":"Sensor OK"}'
  *
  *   curl -X POST https://soil-meter.netlify.app/api/telemetry \
  *     -H "Content-Type: application/x-www-form-urlencoded" \
- *     -d "serialNo=R6L-SMS1-0001&moisture=42.5&battery=87&message=Sensor+OK"
+ *     -d "serialNo=R6L-SMS1-0001&moisture=42.5&battery=87&battery_voltage=7.4&message=Sensor+OK"
  */
 export async function POST(request: NextRequest) {
   if (!isAuthorized(request)) {
@@ -57,9 +58,15 @@ export async function POST(request: NextRequest) {
     serialNo: toText(payload.serialNo),
     moisture: toNumber(payload.moisture),
     battery: toNumber(payload.battery),
+    battery_voltage: toNumber(payload.battery_voltage),
   };
 
-  if (reading.serialNo === null || reading.moisture === null || reading.battery === null) {
+  if (
+    reading.serialNo === null ||
+    reading.moisture === null ||
+    reading.battery === null ||
+    reading.battery_voltage === null
+  ) {
     return Response.json(
       { error: `Missing or invalid fields: ${invalidFields(reading).join(", ")}` },
       { status: 400 },
@@ -87,6 +94,7 @@ export async function POST(request: NextRequest) {
       serialNo: reading.serialNo,
       moisture: reading.moisture,
       battery: reading.battery,
+      battery_voltage: reading.battery_voltage,
       message: toText(payload.message),
     })
     .returning();
