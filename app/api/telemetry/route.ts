@@ -1,14 +1,88 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { db } from "@/index";
 import { devicesTable, readRequestsTable, readingsTable } from "@/db/schema";
 import { invalidFields, isAuthorized, parseTelemetryPayload, toNumber, toText } from "@/lib/api-utils";
+import { isTimeRange, TIME_RANGES, type TimeRange } from "@/components/dashboard/dashboard-utils";
 
-const MAX_LIMIT = 200;
+/** Row cap for an unscoped request, and the count when none is asked for. */
+const MAX_LIMIT = 400;
 const DEFAULT_LIMIT = 20;
+/** Cap on the raw rows returned for one narrow chart window. */
+const MAX_WINDOW_ROWS = 720;
+
+/**
+ * Bucket width per chart window, chosen so every window lands around 100–170
+ * points. A width of 0 keeps the raw readings, for the short windows.
+ */
+const RANGE_BUCKET_SECONDS: Record<TimeRange, number> = {
+  "1m": 0,
+  "5m": 0,
+  "30m": 0,
+  "1h": 0,
+  "4h": 120,
+  "1d": 900,
+  "1w": 3600,
+};
+
+/**
+ * Readings for one chart window. Wide windows are averaged into time buckets so
+ * the chart stays around 100–170 points; narrow windows keep the raw rows. Only
+ * buckets that hold readings come back, so a quiet stretch shows up as a gap.
+ */
+async function readWindow(range: TimeRange) {
+  const since = new Date(Date.now() - TIME_RANGES[range].ms);
+  const bucketSeconds = RANGE_BUCKET_SECONDS[range];
+
+  if (bucketSeconds === 0) {
+    return db
+      .select({
+        id: readingsTable.id,
+        serialNo: readingsTable.serialNo,
+        modelNo: devicesTable.modelNo,
+        deviceId: devicesTable.deviceId,
+        moisture: readingsTable.moisture,
+        battery: readingsTable.battery,
+        battery_voltage: readingsTable.battery_voltage,
+        message: readingsTable.message,
+        recordedAt: readingsTable.recordedAt,
+      })
+      .from(readingsTable)
+      .innerJoin(devicesTable, eq(readingsTable.serialNo, devicesTable.serialNo))
+      .where(gte(readingsTable.recordedAt, since))
+      .orderBy(asc(readingsTable.recordedAt))
+      .limit(MAX_WINDOW_ROWS);
+  }
+
+  const bucket =
+    sql<Date>`to_timestamp(floor(extract(epoch from ${readingsTable.recordedAt}) / ${bucketSeconds}) * ${bucketSeconds})`;
+
+  return db
+    .select({
+      id: sql<number>`min(${readingsTable.id})`.mapWith(Number),
+      serialNo: readingsTable.serialNo,
+      modelNo: devicesTable.modelNo,
+      deviceId: devicesTable.deviceId,
+      moisture: sql<number>`avg(${readingsTable.moisture})`.mapWith(Number),
+      battery: sql<number>`avg(${readingsTable.battery})`.mapWith(Number),
+      battery_voltage: sql<number>`avg(${readingsTable.battery_voltage})`.mapWith(Number),
+      message: sql<string | null>`max(${readingsTable.message})`,
+      recordedAt: bucket,
+    })
+    .from(readingsTable)
+    .innerJoin(devicesTable, eq(readingsTable.serialNo, devicesTable.serialNo))
+    .where(gte(readingsTable.recordedAt, since))
+    .groupBy(readingsTable.serialNo, devicesTable.modelNo, devicesTable.deviceId, bucket)
+    .orderBy(asc(bucket));
+}
 
 /** Recent readings, enriched with the device they came from. */
 export async function GET(request: NextRequest) {
+  const range = request.nextUrl.searchParams.get("range");
+  if (range && isTimeRange(range)) {
+    return Response.json({ readings: await readWindow(range) });
+  }
+
   const requested = Number(request.nextUrl.searchParams.get("limit"));
   const limit =
     Number.isFinite(requested) && requested > 0

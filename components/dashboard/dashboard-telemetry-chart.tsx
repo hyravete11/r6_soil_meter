@@ -14,7 +14,15 @@ import {
 } from "recharts";
 import { FiInfo, FiRadio, FiRefreshCw } from "react-icons/fi";
 import type { Device, ReadingPoint } from "./dashboard-types";
-import { findReadingGaps, formatAxisTime, formatTimestamp } from "./dashboard-utils";
+import {
+  findReadingGaps,
+  formatAxisTime,
+  formatTimestamp,
+  isTimeRange,
+  TIME_RANGES,
+  TIME_RANGE_VALUES,
+  type TimeRange,
+} from "./dashboard-utils";
 
 type DashboardTelemetryChartProps = {
   apiError: string;
@@ -24,6 +32,7 @@ type DashboardTelemetryChartProps = {
   points: ReadingPoint[];
   totalReadings: number;
   timezone: string;
+  timeRange: TimeRange;
   minimum: number | null;
   maximum: number | null;
   latestReading: ReadingPoint | null;
@@ -31,6 +40,7 @@ type DashboardTelemetryChartProps = {
   readNowMessage: string;
   onRequestReading: () => void;
   onRefresh: () => void;
+  onTimeRangeChange: (value: TimeRange) => void;
 };
 
 export function DashboardTelemetryChart({
@@ -41,6 +51,7 @@ export function DashboardTelemetryChart({
   points,
   totalReadings,
   timezone,
+  timeRange,
   minimum,
   maximum,
   latestReading,
@@ -48,10 +59,12 @@ export function DashboardTelemetryChart({
   readNowMessage,
   onRequestReading,
   onRefresh,
+  onTimeRangeChange,
 }: DashboardTelemetryChartProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   /** Stretches where the meter skipped uploads, shaded red on the chart. */
   const gaps = useMemo(() => findReadingGaps(points), [points]);
+  const range = TIME_RANGES[timeRange];
 
   return (
     <section
@@ -63,9 +76,26 @@ export function DashboardTelemetryChart({
         <div>
           <p className="eyebrow">Soil moisture</p>
           <h2>{device?.fieldName || "Not specified"}</h2>
-          <p className="muted-copy">{timezone} · Last 24 hours</p>
+          <p className="muted-copy">
+            {timezone} · Last {range.label.toLowerCase()}
+          </p>
         </div>
         <div className="chart-heading-actions">
+          <select
+            className="chart-range-select"
+            value={timeRange}
+            onChange={(event) => {
+              if (isTimeRange(event.target.value)) onTimeRangeChange(event.target.value);
+            }}
+            aria-label="Chart time scale"
+            title="Chart time scale"
+          >
+            {TIME_RANGE_VALUES.map((value) => (
+              <option key={value} value={value}>
+                {TIME_RANGES[value].label}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             className="secondary-button chart-read-button"
@@ -189,7 +219,9 @@ export function DashboardTelemetryChart({
                 type="number"
                 dataKey="timestamp"
                 domain={["dataMin", "dataMax"]}
-                tickFormatter={(value: number) => formatAxisTime(value, timezone)}
+                tickFormatter={(value: number) =>
+                  formatAxisTime(value, timezone, range.ms <= 5 * 60 * 1000)
+                }
                 tick={{ fill: "var(--dash-muted)", fontSize: 11 }}
                 axisLine={{ stroke: "var(--dash-border)" }}
                 tickLine={false}

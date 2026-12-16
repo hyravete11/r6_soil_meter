@@ -374,6 +374,19 @@
   gap: 8px;
 }
 
+.chart-range-select {
+  min-height: 34px;
+  flex: none;
+  border: 1px solid var(--dash-border);
+  border-radius: 9px;
+  background: var(--dash-card);
+  color: var(--dash-text);
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
 .chart-info-button {
   display: inline-flex;
   min-height: 36px;
@@ -859,7 +872,8 @@
 
 .theme-toggle-button:focus-visible,
 .timezone-trigger:focus-visible,
-.account-avatar:focus-visible {
+.account-avatar:focus-visible,
+.chart-range-select:focus-visible {
   outline: 2px solid var(--dash-accent);
   outline-offset: 2px;
 }

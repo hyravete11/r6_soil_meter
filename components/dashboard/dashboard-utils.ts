@@ -9,11 +9,28 @@ export const TIMEZONES = [
   "America/New_York",
 ] as const;
 
-export const WINDOW_MS = 24 * 60 * 60 * 1000;
+/**
+ * Chart windows offered by the time scale selector. `ms` is how far back from
+ * now a reading still counts as part of the window.
+ */
+export const TIME_RANGES = {
+  "1m": { label: "1 min", ms: 60 * 1000 },
+  "5m": { label: "5 min", ms: 5 * 60 * 1000 },
+  "30m": { label: "30 min", ms: 30 * 60 * 1000 },
+  "1h": { label: "1 hour", ms: 60 * 60 * 1000 },
+  "4h": { label: "4 hours", ms: 4 * 60 * 60 * 1000 },
+  "1d": { label: "24 hours", ms: 24 * 60 * 60 * 1000 },
+  "1w": { label: "Week", ms: 7 * 24 * 60 * 60 * 1000 },
+} as const;
 
-/** How often the meter uploads a reading. */
-export const READING_INTERVAL_MS = 30 * 60 * 1000;
-/** A pause longer than this multiple of the interval counts as missing readings. */
+export type TimeRange = keyof typeof TIME_RANGES;
+
+/** Selector order, taken from the declaration order above. */
+export const TIME_RANGE_VALUES = Object.keys(TIME_RANGES) as TimeRange[];
+
+export const DEFAULT_TIME_RANGE: TimeRange = "1d";
+
+/** A pause longer than this multiple of the usual spacing counts as missing readings. */
 const GAP_TOLERANCE = 1.5;
 
 /** A stretch of time the meter skipped, e.g. while it was charging. */
@@ -26,6 +43,10 @@ export type ReadingGap = {
 
 export function isTheme(value: string): value is "light" | "dark" | "system" {
   return value === "light" || value === "dark" || value === "system";
+}
+
+export function isTimeRange(value: string): value is TimeRange {
+  return value in TIME_RANGES;
 }
 
 export function formatTimestamp(value: string | null, timezone: string): string {
@@ -42,14 +63,22 @@ export function formatTimestamp(value: string | null, timezone: string): string 
   }).format(new Date(value));
 }
 
-export function formatAxisTime(timestamp: number, timezone: string): string {
-  return new Intl.DateTimeFormat(undefined, {
+export function formatAxisTime(
+  timestamp: number,
+  timezone: string,
+  withSeconds = false,
+): string {
+  const options: Intl.DateTimeFormatOptions = {
     timeZone: timezone,
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-  }).format(timestamp);
+  };
+  // Short windows repeat the same minute on every tick, so show the seconds.
+  if (withSeconds) options.second = "2-digit";
+
+  return new Intl.DateTimeFormat(undefined, options).format(timestamp);
 }
 
 /** Narrows the `GET /api/devices` response. */
@@ -70,29 +99,52 @@ export function isReadingList(value: unknown): value is { readings: Reading[] } 
   );
 }
 
-/** Keeps only the readings inside the chart window, ascending by time. */
-export function toReadingPoints(readings: Reading[], now: number): ReadingPoint[] {
+/** Maps readings to ascending chart points, dropping rows with a bad timestamp. */
+export function toReadingPoints(readings: Reading[]): ReadingPoint[] {
   return readings
-    .filter((reading) => {
-      const timestamp = Date.parse(reading.recordedAt);
-      return Number.isFinite(timestamp) && timestamp >= now - WINDOW_MS;
-    })
     .map((reading) => ({ ...reading, timestamp: Date.parse(reading.recordedAt) }))
+    .filter((point) => Number.isFinite(point.timestamp))
     .sort((left, right) => left.timestamp - right.timestamp);
 }
 
 /**
- * Walks the plotted readings and returns every stretch where the meter went
- * quiet for longer than its upload interval, so the chart can shade them red.
+ * The newest reading for one device, used to drive the gauge. A wide window
+ * comes back bucketed, so this is the newest bucket for that meter.
+ */
+export function findLatestReading(readings: Reading[], serialNo: string): ReadingPoint | null {
+  let latest: ReadingPoint | null = null;
+
+  for (const reading of readings) {
+    if (reading.serialNo !== serialNo) continue;
+    const timestamp = Date.parse(reading.recordedAt);
+    if (!Number.isFinite(timestamp)) continue;
+    if (latest === null || timestamp > latest.timestamp) latest = { ...reading, timestamp };
+  }
+
+  return latest;
+}
+
+/**
+ * Walks the plotted points and returns every stretch where the meter went quiet
+ * for noticeably longer than its usual spacing, so the chart can shade them red.
+ * The usual spacing is read from the data itself, because it differs between a
+ * raw window (a point every minute) and a wide one (a point every hour).
  */
 export function findReadingGaps(points: ReadingPoint[]): ReadingGap[] {
-  const gaps: ReadingGap[] = [];
+  if (points.length < 3) return [];
 
+  const spacings: number[] = [];
+  for (let index = 1; index < points.length; index += 1) {
+    spacings.push(points[index].timestamp - points[index - 1].timestamp);
+  }
+  spacings.sort((left, right) => left - right);
+  const usualSpacing = spacings[Math.floor(spacings.length / 2)];
+
+  const gaps: ReadingGap[] = [];
   for (let index = 1; index < points.length; index += 1) {
     const previous = points[index - 1];
     const current = points[index];
-    const elapsed = current.timestamp - previous.timestamp;
-    if (elapsed <= READING_INTERVAL_MS * GAP_TOLERANCE) continue;
+    if (current.timestamp - previous.timestamp <= usualSpacing * GAP_TOLERANCE) continue;
 
     gaps.push({
       start: previous.timestamp,

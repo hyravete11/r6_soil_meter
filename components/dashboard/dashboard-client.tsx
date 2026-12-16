@@ -17,9 +17,18 @@ import { DeviceRegistrationDialog } from "./device-registration-dialog";
 import { LocationMap } from "./location-map";
 import { MoistureGauge } from "./moisture-gauge";
 import type { Device, GaugeMetric, Reading, Theme } from "./dashboard-types";
-import { formatTimestamp, isDeviceList, isReadingList, isTheme, TIMEZONES, toReadingPoints } from "./dashboard-utils";
+import {
+  DEFAULT_TIME_RANGE,
+  findLatestReading,
+  formatTimestamp,
+  isDeviceList,
+  isReadingList,
+  isTheme,
+  TIMEZONES,
+  toReadingPoints,
+  type TimeRange,
+} from "./dashboard-utils";
 
-const READING_LIMIT = 200;
 const THEME_STORAGE_KEY = "soilmeter:theme";
 const TIMEZONE_STORAGE_KEY = "soilmeter:timezone";
 /** How often the dashboard checks for the reading a "read now" request asked for. */
@@ -54,6 +63,7 @@ export function DashboardClient() {
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [gaugeMetric, setGaugeMetric] = useState<GaugeMetric>("moisture");
+  const [timeRange, setTimeRange] = useState<TimeRange>(DEFAULT_TIME_RANGE);
   const [readNowPending, setReadNowPending] = useState(false);
   const [readNowMessage, setReadNowMessage] = useState("");
   const openedDialogForEmptyWorkspaceRef = useRef(false);
@@ -67,45 +77,48 @@ export function DashboardClient() {
     if (storedTheme && isTheme(storedTheme)) setTheme(storedTheme);
   }, []);
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setApiError("");
-    try {
-      const [devicesResponse, readingsResponse] = await Promise.all([
-        fetch("/api/devices", { cache: "no-store", signal }),
-        fetch(`/api/telemetry?limit=${READING_LIMIT}`, { cache: "no-store", signal }),
-      ]);
-      if (!devicesResponse.ok || !readingsResponse.ok) {
-        throw new Error("Unable to load the dashboard data.");
-      }
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setApiError("");
+      try {
+        const [devicesResponse, readingsResponse] = await Promise.all([
+          fetch("/api/devices", { cache: "no-store", signal }),
+          fetch(`/api/telemetry?range=${timeRange}`, { cache: "no-store", signal }),
+        ]);
+        if (!devicesResponse.ok || !readingsResponse.ok) {
+          throw new Error("Unable to load the dashboard data.");
+        }
 
-      const devicesPayload: unknown = await devicesResponse.json();
-      const readingsPayload: unknown = await readingsResponse.json();
-      if (!isDeviceList(devicesPayload)) {
-        throw new Error("The device list returned an unexpected response.");
-      }
-      if (!isReadingList(readingsPayload)) {
-        throw new Error("The readings returned an unexpected response.");
-      }
+        const devicesPayload: unknown = await devicesResponse.json();
+        const readingsPayload: unknown = await readingsResponse.json();
+        if (!isDeviceList(devicesPayload)) {
+          throw new Error("The device list returned an unexpected response.");
+        }
+        if (!isReadingList(readingsPayload)) {
+          throw new Error("The readings returned an unexpected response.");
+        }
 
-      setDevices(devicesPayload.devices);
-      setReadings(readingsPayload.readings);
-      setSelectedSerialNo((current) =>
-        devicesPayload.devices.some((device) => device.serialNo === current)
-          ? current
-          : devicesPayload.devices[0]?.serialNo ?? "",
-      );
-      if (!openedDialogForEmptyWorkspaceRef.current) {
-        openedDialogForEmptyWorkspaceRef.current = true;
-        if (devicesPayload.devices.length === 0) setDeviceFormOpen(true);
+        setDevices(devicesPayload.devices);
+        setReadings(readingsPayload.readings);
+        setSelectedSerialNo((current) =>
+          devicesPayload.devices.some((device) => device.serialNo === current)
+            ? current
+            : devicesPayload.devices[0]?.serialNo ?? "",
+        );
+        if (!openedDialogForEmptyWorkspaceRef.current) {
+          openedDialogForEmptyWorkspaceRef.current = true;
+          if (devicesPayload.devices.length === 0) setDeviceFormOpen(true);
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setApiError(error instanceof Error ? error.message : "Unable to load the dashboard.");
+      } finally {
+        if (!signal?.aborted) setLoading(false);
       }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setApiError(error instanceof Error ? error.message : "Unable to load the dashboard.");
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
+    },
+    [timeRange],
+  );
 
   /** Stops whatever poll is waiting for a requested reading to show up. */
   const stopReadNowPolling = useCallback(() => {
@@ -128,13 +141,20 @@ export function DashboardClient() {
     return [timezone, ...TIMEZONES];
   }, [timezone]);
 
-  const points = useMemo(() => toReadingPoints(readings, Date.now()), [readings]);
+  const points = useMemo(() => toReadingPoints(readings), [readings]);
   const devicePoints = useMemo(
     () => points.filter((point) => point.serialNo === selectedSerialNo),
     [points, selectedSerialNo],
   );
   const moistureValues = devicePoints.map((point) => point.moisture);
-  const latestReading = devicePoints.at(-1) ?? null;
+  /**
+   * The gauge keeps showing the newest reading whatever the chart is zoomed to,
+   * so it ignores the selected window instead of using `devicePoints`.
+   */
+  const latestReading = useMemo(
+    () => findLatestReading(readings, selectedSerialNo),
+    [readings, selectedSerialNo],
+  );
   const minimum = moistureValues.length ? Math.min(...moistureValues) : null;
   const maximum = moistureValues.length ? Math.max(...moistureValues) : null;
   const selectedDevice = devices.find((device) => device.serialNo === selectedSerialNo) ?? null;
@@ -473,6 +493,8 @@ export function DashboardClient() {
               minimum={minimum}
               maximum={maximum}
               latestReading={latestReading}
+              timeRange={timeRange}
+              onTimeRangeChange={setTimeRange}
               readNowPending={readNowPending}
               readNowMessage={readNowMessage}
               onRequestReading={() => void requestReading()}
