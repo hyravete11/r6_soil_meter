@@ -46,7 +46,8 @@ export function isTheme(value: string): value is "light" | "dark" | "system" {
 }
 
 export function isTimeRange(value: string): value is TimeRange {
-  return value in TIME_RANGES;
+  // `in` would also match inherited keys like "constructor" on this plain object.
+  return Object.prototype.hasOwnProperty.call(TIME_RANGES, value);
 }
 
 export function formatTimestamp(value: string | null, timezone: string): string {

@@ -54,10 +54,17 @@ async function readWindow(range: TimeRange) {
       .limit(MAX_WINDOW_ROWS);
   }
 
+  // The width is inlined (it comes from our own table) so the expression is
+  // byte-for-byte the same in SELECT, GROUP BY and ORDER BY — Postgres matches
+  // them textually, and a bound parameter would read as a different expression.
+  // The bucket lands on its start as epoch milliseconds, which JSON turns into a
+  // plain number; the rows below turn that into an ISO time the chart can parse.
+  const widthSeconds = sql.raw(String(bucketSeconds));
+  const widthMs = sql.raw(String(bucketSeconds * 1000));
   const bucket =
-    sql<Date>`to_timestamp(floor(extract(epoch from ${readingsTable.recordedAt}) / ${bucketSeconds}) * ${bucketSeconds})`;
+    sql<number>`floor(extract(epoch from ${readingsTable.recordedAt})::double precision / ${widthSeconds}) * ${widthMs}`;
 
-  return db
+  const rows = await db
     .select({
       id: sql<number>`min(${readingsTable.id})`.mapWith(Number),
       serialNo: readingsTable.serialNo,
@@ -74,6 +81,8 @@ async function readWindow(range: TimeRange) {
     .where(gte(readingsTable.recordedAt, since))
     .groupBy(readingsTable.serialNo, devicesTable.modelNo, devicesTable.deviceId, bucket)
     .orderBy(asc(bucket));
+
+  return rows.map((row) => ({ ...row, recordedAt: new Date(row.recordedAt).toISOString() }));
 }
 
 /** Recent readings, enriched with the device they came from. */
