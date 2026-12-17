@@ -41,6 +41,19 @@ export type ReadingGap = {
   end: number;
 };
 
+/** Message the meter uploads when it enters charging mode. */
+const CHARGING_START_MESSAGE = "Charging mode";
+/** Message the meter uploads when charging mode ends. */
+const CHARGING_END_MESSAGE = "Charging mode ended";
+
+/** A stretch of time the meter spent in charging mode. */
+export type ChargingWindow = {
+  /** Timestamp of the "Charging mode" reading. */
+  start: number;
+  /** Timestamp of the "Charging mode ended" reading. */
+  end: number;
+};
+
 export function isTheme(value: string): value is "light" | "dark" | "system" {
   return value === "light" || value === "dark" || value === "system";
 }
@@ -154,4 +167,38 @@ export function findReadingGaps(points: ReadingPoint[]): ReadingGap[] {
   }
 
   return gaps;
+}
+
+/**
+ * Walks the plotted points and returns every stretch the meter spent in
+ * charging mode. The meter uploads a "Charging mode" reading when it enters
+ * charging mode and a "Charging mode ended" reading when it leaves, so the
+ * window runs from the first timestamp to the second.
+ */
+export function findChargingWindows(points: ReadingPoint[]): ChargingWindow[] {
+  const windows: ChargingWindow[] = [];
+  let openStart: number | null = null;
+
+  for (const point of points) {
+    const message = point.message?.trim();
+
+    if (message === CHARGING_END_MESSAGE) {
+      if (openStart !== null) {
+        windows.push({ start: openStart, end: point.timestamp });
+        openStart = null;
+      }
+      continue;
+    }
+
+    if (message === CHARGING_START_MESSAGE && openStart === null) {
+      openStart = point.timestamp;
+    }
+  }
+
+  // Still charging at the newest reading: shade up to that reading.
+  if (openStart !== null && points.length > 0) {
+    windows.push({ start: openStart, end: points[points.length - 1].timestamp });
+  }
+
+  return windows;
 }

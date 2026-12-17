@@ -2,6 +2,7 @@
   --chart-moisture: #23845d;
   --chart-battery: #d97706;
   --chart-gap: #dc2626;
+  --chart-charging: #2563eb;
   --dash-bg: #f0fcf4;
   --dash-card: #ffffff;
   --dash-primary: #14532d;
@@ -22,6 +23,7 @@
   --chart-moisture: #4ade80;
   --chart-battery: #fbbf24;
   --chart-gap: #f87171;
+  --chart-charging: #60a5fa;
   --dash-bg: #0b1712;
   --dash-card: #14251c;
   --dash-primary: #4ade80;
@@ -39,6 +41,7 @@
     --chart-moisture: #4ade80;
     --chart-battery: #fbbf24;
   --chart-gap: #f87171;
+    --chart-charging: #60a5fa;
     --dash-bg: #0b1712;
     --dash-card: #14251c;
     --dash-primary: #4ade80;

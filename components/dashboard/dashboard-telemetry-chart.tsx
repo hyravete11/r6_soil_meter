@@ -15,6 +15,7 @@ import {
 import { FiInfo, FiRadio, FiRefreshCw } from "react-icons/fi";
 import type { Device, ReadingPoint } from "./dashboard-types";
 import {
+  findChargingWindows,
   findReadingGaps,
   formatAxisTime,
   formatTimestamp,
@@ -64,6 +65,19 @@ export function DashboardTelemetryChart({
   const [detailsOpen, setDetailsOpen] = useState(false);
   /** Stretches where the meter skipped uploads, shaded red on the chart. */
   const gaps = useMemo(() => findReadingGaps(points), [points]);
+  /** Stretches where the meter was charging, shaded blue on the chart. */
+  const chargingWindows = useMemo(() => findChargingWindows(points), [points]);
+  // A charging stretch also looks like a gap, so drop the overlapping gaps.
+  const silentGaps = useMemo(
+    () =>
+      gaps.filter(
+        (gap) =>
+          !chargingWindows.some(
+            (window) => gap.start < window.end && gap.end > window.start,
+          ),
+      ),
+    [gaps, chargingWindows],
+  );
   const range = TIME_RANGES[timeRange];
 
   return (
@@ -277,7 +291,7 @@ export function DashboardTelemetryChart({
                 isAnimationActive={false}
               />
 
-              {gaps.map((gap) => (
+              {silentGaps.map((gap) => (
                 <ReferenceArea
                   key={gap.start}
                   x1={gap.start}
@@ -291,6 +305,29 @@ export function DashboardTelemetryChart({
                   strokeDasharray="4 4"
                   label={{
                     value: "No data",
+                    position: "center",
+                    angle: -90,
+                    fill: "var(--dash-bg)",
+                    fontSize: 10,
+                    fontWeight: 700,
+                  }}
+                />
+              ))}
+
+              {chargingWindows.map((window) => (
+                <ReferenceArea
+                  key={window.start}
+                  x1={window.start}
+                  x2={window.end}
+                  y1={0}
+                  y2={100}
+                  fill="var(--chart-charging)"
+                  fillOpacity={1}
+                  stroke="var(--chart-charging)"
+                  strokeOpacity={0.45}
+                  strokeDasharray="4 4"
+                  label={{
+                    value: "Charging mode",
                     position: "center",
                     angle: -90,
                     fill: "var(--dash-bg)",
