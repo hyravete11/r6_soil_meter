@@ -3,6 +3,9 @@ export type Theme = "light" | "dark" | "system";
 /** Which reading the gauge displays. */
 export type GaugeMetric = "moisture" | "battery";
 
+
+
+
 /** A row from `GET /api/devices` — the meter plus where it sits. */
 export type Device = {
   serialNo: string;
