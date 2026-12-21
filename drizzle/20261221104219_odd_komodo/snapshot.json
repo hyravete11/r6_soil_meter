@@ -1,0 +1,56 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d0def4af-dadd-4a97-9de3-6ebf3444144f",
+  "prevIds": [
+    "fec61683-03d4-4b41-acc6-b78d091e8b06"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "readings",
+        "readings_recorded_at_idx"
+      ],
+      "writes": [
+        "s|idx|public.readings_recorded_at_idx",
+        "n|idx|public.readings_recorded_at_idx",
+        "e|idx|public.readings_recorded_at_idx",
+        "n|rel|public.readings_recorded_at_idx"
+      ],
+      "reads": [
+        "n|tbl|public.readings",
+        "n|sch|public",
+        "n|col|public.readings.recordedAt"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "readings",
+        "name": "readings_recorded_at_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "recordedAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

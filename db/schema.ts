@@ -1,5 +1,6 @@
 import {
   doublePrecision,
+  index,
   integer,
   pgTable,
   real,
@@ -34,7 +35,11 @@ export const readingsTable = pgTable("readings", {
   battery_voltage: real().notNull(),
   message: text(),
   recordedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
-});
+}, (table) => [
+  // Supports both the chart windows (recordedAt >= since) and the retention
+  // cleanup that deletes rows older than the configured window.
+  index("readings_recorded_at_idx").on(table.recordedAt),
+]);
 
 /**
  * A dashboard "read now" request. The meter is never reachable directly, so

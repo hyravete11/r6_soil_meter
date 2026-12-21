@@ -1,0 +1,1 @@
+CREATE INDEX "readings_recorded_at_idx" ON "readings" ("recordedAt");

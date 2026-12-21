@@ -110,7 +110,7 @@ export function DashboardTelemetryChart({
               </option>
             ))}
           </select>
-          <button
+          {/* <button
             type="button"
             className="secondary-button chart-read-button"
             onClick={onRequestReading}
@@ -121,7 +121,7 @@ export function DashboardTelemetryChart({
               <FiRadio />
             </span>
             <span className="chart-read-label">{readNowPending ? "Waiting…" : "Read now"}</span>
-          </button>
+          </button> */}
           <button
             type="button"
             className={

@@ -11,6 +11,8 @@
  *   2. READ NOW  : the dashboard queues a request, the meter polls for it, takes a
  *                  fresh reading and pushes it (the push also fulfils the request).
  *   3. MANUAL    : press the button on GP14 to push immediately.
+ *   4. SMS       : an authorised SMS ("SOILMETER:READ:<id>") raises the EC200U
+ *                  MAIN_RI line on GP2, which triggers a fresh reading + upload.
  *
  * Sensor logic (12-bit ADC table + battery divider) comes from Soil_Sensor.ino:
  *   Battery minimum : 6.50 V      Battery maximum : 8.25 V     Charging : > 8.33 V
@@ -42,6 +44,7 @@ struct NetworkTime {
 #define ADC_IN_PIN     26      // Soil sensor analogue output (ADC0)
 #define BATT_VOLT_PIN  27      // Battery divider (ADC1)
 #define BUTTON_PIN     14      // Manual "push now" button (to GND)
+#define RI_PIN          2      // EC200U MAIN_RI, active LOW (pulses when an SMS arrives)
 
 #define MODEM_SERIAL   Serial1 // EC200U UART (TX = GP0, RX = GP1)
 
@@ -58,6 +61,19 @@ const char API_KEY[] = "";
 
 const char TELEMETRY_URL[] = "https://soil-meter.netlify.app/api/telemetry";
 const char REQUEST_URL[]   = "https://soil-meter.netlify.app/api/telemetry/request";
+
+// =====================================================
+// SMS CONFIGURATION
+// =====================================================
+
+// TODO(maintainer): fill in the ONE phone number allowed to trigger an SMS read.
+// Use the exact format the modem reports in +CMGL, including the leading '+'
+// and country code, for example "+9198XXXXXXXX".
+// While this is left empty ("") ALL incoming SMS are rejected.
+const char AUTHORIZED_PHONE_NUMBER[] = "";
+
+// Every valid SMS body must begin with this prefix, e.g. "SOILMETER:READ:123".
+const char SMS_COMMAND_PREFIX[] = "SOILMETER:READ:";
 
 // =====================================================
 // SENSOR CONFIGURATION
@@ -94,6 +110,9 @@ const unsigned long READ_REQUEST_POLL_INTERVAL = 15000UL;
 const unsigned long CLOCK_POLL_INTERVAL      = 1000UL;
 const unsigned long TIME_SYNC_RETRY_INTERVAL = 30000UL;
 
+// Time allowed for the modem to come out of sleep before we read SMS.
+const unsigned long SMS_MODEM_WAKE_DELAY_MS  = 1500UL;
+
 // =====================================================
 // AUTOMATIC UPLOAD SCHEDULE
 // Choose ONLY one: 1, 2, 30, or 60 minutes.
@@ -124,6 +143,9 @@ float latestBatteryVolt = 0.0;
 
 bool hasValidReading = false;
 bool modemReady      = false;
+
+// Set by riWakeISR() when the modem pulses MAIN_RI (new SMS on GP2).
+volatile bool smsWakeRequested = false;
 
 unsigned long lastSampleTime       = 0;
 unsigned long lastRequestPollTime  = 0;
@@ -985,8 +1007,266 @@ void checkButton() {
 }
 
 // =====================================================
+// SMS (RI) HANDLING
+// =====================================================
+
+// Interrupt handler: minimal work only. It just raises a flag for the main
+// loop. No UART, delays, String operations or measurements are done here.
+void riWakeISR() {
+  smsWakeRequested = true;
+}
+
+// Reads one complete multi-line AT response, from the echoed command through
+// its final OK/ERROR line. Used only during sequential SMS processing (never in
+// parallel with the HTTP helpers), so it is not a competing UART reader.
+String readMultilineResponse(uint32_t timeout) {
+
+  String response = "";
+  unsigned long start = millis();
+
+  while (millis() - start < timeout) {
+
+    while (MODEM_SERIAL.available()) {
+
+      char c = MODEM_SERIAL.read();
+
+      Serial.write(c);
+      response += c;
+
+      // A standalone OK or ERROR line terminates the response.
+      if (response.endsWith("\r\nOK\r\n") ||
+          response.endsWith("\r\nERROR\r\n")) {
+        return response;
+      }
+
+      if (response.indexOf("+CME ERROR:") >= 0 ||
+          response.indexOf("+CMS ERROR:") >= 0) {
+        return response;
+      }
+
+      if (response.length() > 4000) {
+        response.remove(0, 2000);
+      }
+    }
+  }
+
+  Serial.println("\nSMS read: timeout waiting for the modem response.");
+  return response;
+}
+
+// Pulls the message index out of a "+CMGL: <index>,\"REC UNREAD\",..." header.
+int parseCmglIndex(const String &header) {
+
+  int colon = header.indexOf(':');
+  if (colon < 0) return -1;
+
+  int comma = header.indexOf(',', colon + 1);
+
+  String number = (comma < 0)
+    ? header.substring(colon + 1)
+    : header.substring(colon + 1, comma);
+
+  number.trim();
+
+  return (number.length() == 0) ? -1 : number.toInt();
+}
+
+// Pulls the sender (2nd quoted field) out of a +CMGL header.
+String parseCmglSender(const String &header) {
+
+  int quoteCount = 0;
+  int start = -1;
+
+  for (unsigned int i = 0; i < header.length(); i++) {
+
+    if (header[i] != '"') continue;
+
+    quoteCount++;
+
+    if (quoteCount == 3) {
+      start = i + 1;                          // opening quote of sender field
+    }
+    else if (quoteCount == 4 && start >= 0) {
+      return header.substring(start, i);      // closing quote
+    }
+  }
+
+  return "";
+}
+
+// A sender is accepted only when it exactly matches AUTHORIZED_PHONE_NUMBER.
+bool isAuthorizedSender(const String &sender) {
+
+  if (strlen(AUTHORIZED_PHONE_NUMBER) == 0) {
+    Serial.println("WARNING: AUTHORIZED_PHONE_NUMBER is not set - SMS rejected.");
+    return false;
+  }
+
+  return strcmp(sender.c_str(), AUTHORIZED_PHONE_NUMBER) == 0;
+}
+
+// Reads every unread SMS, validates it and triggers a fresh reading + upload for
+// each accepted "SOILMETER:READ:..." command. Returns true when at least one
+// valid command was processed.
+bool readAndProcessUnreadSMS() {
+
+  if (!modemReady) {
+    Serial.println("SMS read skipped: modem is not ready.");
+    return false;
+  }
+
+  // Nudge a sleeping modem awake before asking for the inbox.
+  sendCommand("AT", "OK", 3000);
+
+  // Capture the WHOLE listing (all messages) before parsing anything.
+  MODEM_SERIAL.println("AT+CMGL=\"REC UNREAD\"");
+
+  String response = readMultilineResponse(30000);
+
+  if (response.length() == 0) {
+    Serial.println("SMS read: no response from the modem.");
+    return false;
+  }
+
+  if (response.indexOf("+CMGL:") < 0) {
+
+    if (response.indexOf("ERROR") >= 0) {
+      Serial.println("SMS read: modem returned ERROR (is AT+CMGF=1 set?).");
+    }
+    else {
+      Serial.println("SMS read: inbox has no unread messages.");
+    }
+
+    return false;
+  }
+
+  bool processedAny = false;
+  int cursor = 0;
+
+  // Each "+CMGL:" header line is followed by the message body line.
+  while (true) {
+
+    int headerPos = response.indexOf("+CMGL:", cursor);
+    if (headerPos < 0) break;
+
+    int headerEnd = response.indexOf("\r\n", headerPos);
+    if (headerEnd < 0) break;
+
+    String header = response.substring(headerPos, headerEnd);
+
+    int bodyStart = headerEnd + 2;
+    int bodyEnd = response.indexOf("\r\n", bodyStart);
+
+    String body = (bodyEnd < 0)
+      ? response.substring(bodyStart)
+      : response.substring(bodyStart, bodyEnd);
+
+    cursor = (bodyEnd < 0) ? response.length() : bodyEnd + 2;
+
+    int smsIndex = parseCmglIndex(header);
+    String sender = parseCmglSender(header);
+
+    sender.trim();
+    body.trim();
+
+    Serial.println("SMS sender: " + sender);
+    Serial.println("SMS command: " + body);
+
+    if (!isAuthorizedSender(sender)) {
+      Serial.println("Rejected: sender is not authorized.");
+      continue;
+    }
+
+    if (body.indexOf(SMS_COMMAND_PREFIX) != 0) {
+      Serial.println("Rejected: not a valid SoilMeter command.");
+      continue;
+    }
+
+    Serial.println("Valid SoilMeter command.");
+    Serial.println("Taking fresh measurement...");
+
+    collectMeasurement();
+
+    if (sendTelemetry("SMS on-demand read request")) {
+      Serial.println("SMS-triggered upload completed.");
+    }
+    else {
+      Serial.println("SMS-triggered upload failed.");
+    }
+
+    // Remove the processed message so it can never run a second time.
+    if (smsIndex >= 0) {
+      sendCommand("AT+CMGD=" + String(smsIndex), "OK", 5000);
+    }
+
+    processedAny = true;
+  }
+
+  return processedAny;
+}
+
+// Main-loop entry point for the RI event. Clears the flag, lets the modem wake
+// up and then runs one SMS pass. Guarded so two passes never overlap.
+void checkSMSWakeEvent() {
+
+  static bool processing = false;
+
+  if (processing || !smsWakeRequested) {
+    return;
+  }
+
+  // Clear the flag safely; an edge arriving during processing just re-sets it.
+  noInterrupts();
+  smsWakeRequested = false;
+  interrupts();
+
+  processing = true;
+
+  Serial.println("\n========== SMS WAKE EVENT ==========");
+  Serial.println("RI falling edge detected on GP2");
+  Serial.println("\nReading unread SMS...");
+
+  // Give the modem time to come out of sleep and be responsive.
+  delay(SMS_MODEM_WAKE_DELAY_MS);
+
+  if (!readAndProcessUnreadSMS()) {
+    Serial.println("No valid SoilMeter SMS to process.");
+  }
+
+  Serial.println("===================================");
+
+  processing = false;
+}
+
+// =====================================================
 // MODEM INITIALIZATION
 // =====================================================
+
+// Puts the modem into SMS text mode and asks it to raise the RI line (and
+// +CMTI) when a new SMS arrives. AT+QSCLK=2,5 is the tested sleep setting and
+// is left exactly as-is.
+bool configureSMS() {
+
+  Serial.println("\nConfiguring SMS reception...");
+
+  if (!sendCommand("AT+CMGF=1", "OK", 5000)) {
+    Serial.println("SMS config: AT+CMGF=1 failed.");
+    return false;
+  }
+  Serial.println("SMS text mode enabled (AT+CMGF=1).");
+
+  if (!sendCommand("AT+CNMI=2,1,0,0,0", "OK", 5000)) {
+    Serial.println("SMS config: AT+CNMI=2,1,0,0,0 failed.");
+    return false;
+  }
+  Serial.println("New-SMS indication enabled (AT+CNMI=2,1,0,0,0).");
+
+  // Tested modem sleep setting - do not change.
+  sendCommand("AT+QSCLK=2,5", "OK", 5000);
+  Serial.println("Modem sleep configured (AT+QSCLK=2,5).");
+
+  return true;
+}
 
 // Wait for the EC200U to finish booting and respond to AT.
 // Some modem boards need several seconds after Pico W reset/power-up.
@@ -1083,6 +1363,12 @@ bool initializeModem() {
   // Adds the "x-api-key" header when an API key is configured.
   configureRequestHeaders();
 
+  // SMS reception: text mode + new-message indication over RI. A failure here
+  // is not fatal for HTTP telemetry, so we warn and continue.
+  if (!configureSMS()) {
+    Serial.println("WARNING: SMS configuration did not fully succeed.");
+  }
+
   Serial.println("\nEC200U INITIALIZATION SUCCESSFUL");
 
   return true;
@@ -1107,6 +1393,11 @@ void setup() {
   delay(5000);
 
   initializeSensor();
+
+  // EC200U MAIN_RI -> GP2. Active LOW: the modem pulses this line when an SMS
+  // arrives. An external pull-up is expected on the line.
+  pinMode(RI_PIN, INPUT);
+  attachInterrupt(digitalPinToInterrupt(RI_PIN), riWakeISR, FALLING);
 
   Serial.println("\n==================================");
   Serial.println("       SOILMETER M1 SYSTEM");
@@ -1143,6 +1434,8 @@ void setup() {
   Serial.println(" second(s) from the dashboard");
 
   Serial.println("Manual upload: Press GP14 button");
+
+  Serial.println("SMS trigger: EC200U RI on GP2 (active LOW)");
 }
 
 // =====================================================
@@ -1178,14 +1471,18 @@ void loop() {
   checkButton();
 
   // ---------------------------------------------------
-  // READ NOW: POLL THE DASHBOARD FOR PENDING REQUESTS
+  // SMS WAKE: EC200U RI (GP2 falling edge) -> read SMS
   // ---------------------------------------------------
 
-  checkReadRequests();
+  checkSMSWakeEvent();
 
   // ---------------------------------------------------
-  // AUTOMATIC UPLOAD AT UTC CLOCK BOUNDARIES
+  // STAGE 1 SMS SLEEP TEST: background modem traffic is disabled.
+  // checkAutomaticSchedule() polls AT+QLTS=1 every second, which
+  // keeps the modem awake. Re-enable both calls after the SMS
+  // sleep test. The functions themselves are kept, unchanged.
   // ---------------------------------------------------
 
-  checkAutomaticSchedule();
+  // checkReadRequests();
+  // checkAutomaticSchedule();
 }

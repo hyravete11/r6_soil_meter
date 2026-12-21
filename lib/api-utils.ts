@@ -26,6 +26,21 @@ export function isAuthorized(request: NextRequest) {
   return !apiKey || request.headers.get("x-api-key") === apiKey;
 }
 
+/** How long readings are kept when READINGS_RETENTION_DAYS is not configured. */
+const DEFAULT_RETENTION_DAYS = 7;
+
+/**
+ * The timestamp before which readings are expired. Storing a reading triggers a
+ * cleanup that deletes anything older than this, so the retention window is
+ * read from READINGS_RETENTION_DAYS (in days) and falls back to one week when
+ * the variable is unset or not a positive number.
+ */
+export function retentionCutoff(now = Date.now()): Date {
+  const configured = Number(process.env.READINGS_RETENTION_DAYS);
+  const days = Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_RETENTION_DAYS;
+  return new Date(now - days * 24 * 60 * 60 * 1000);
+}
+
 /** Collects the field names whose parsed value is null, for a helpful 400 message. */
 export function invalidFields(parsed: Record<string, string | number | null>) {
   return Object.entries(parsed)

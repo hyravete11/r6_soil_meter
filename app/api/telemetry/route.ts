@@ -1,8 +1,15 @@
-import { and, asc, desc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { db } from "@/index";
 import { devicesTable, readRequestsTable, readingsTable } from "@/db/schema";
-import { invalidFields, isAuthorized, parseTelemetryPayload, toNumber, toText } from "@/lib/api-utils";
+import {
+  invalidFields,
+  isAuthorized,
+  parseTelemetryPayload,
+  retentionCutoff,
+  toNumber,
+  toText,
+} from "@/lib/api-utils";
 import { isTimeRange, TIME_RANGES, type TimeRange } from "@/components/dashboard/dashboard-utils";
 
 /** Row cap for an unscoped request, and the count when none is asked for. */
@@ -192,6 +199,15 @@ export async function POST(request: NextRequest) {
         isNull(readRequestsTable.fulfilledAt),
       ),
     );
+
+  // Trim the table to the configured window (READINGS_RETENTION_DAYS, default 7).
+  // The reading is already stored, so a cleanup failure is logged and swallowed
+  // rather than failing the ingest and making the meter resend the reading.
+  try {
+    await db.delete(readingsTable).where(lt(readingsTable.recordedAt, retentionCutoff()));
+  } catch (error) {
+    console.error("Failed to delete expired readings:", error);
+  }
 
   return Response.json({ reading: inserted }, { status: 201 });
 }
