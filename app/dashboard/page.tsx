@@ -15,7 +15,6 @@ export default function Page() {
     </Suspense>
   );
 }
-
 function DashboardFallback() {
   return (
     <main className="dashboard-shell">
