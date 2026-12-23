@@ -481,7 +481,6 @@
 }
 
 .gauge-card {
-  position: relative;
   display: grid;
   grid-template-columns: 1fr;
   justify-items: center;
@@ -494,8 +493,8 @@
   margin: 0;
 }
 
-.gauge-metric-toggle {
-  display: inline-flex;
+.gauge-metric-toggle {  
+  display: flex;
   align-items: stretch;
   gap: 4px;
   border: 1px solid var(--dash-border);
@@ -527,18 +526,17 @@
   box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
 }
 
-/* Low-battery warning pinned to the card's top-right corner; blinks so it is hard to miss. */
+/* Low-battery warning shown beside the gauge tabs; blinks so it is hard to miss. */
 .gauge-warning {
-  position: absolute;
-  top: 25px;
-  right: 14px;
-  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
   border: 1px solid #c0392b;
-  border-radius: 10px;
+  border-radius: 11px;
   background: #fdecec;
   color: #c0392b;
-  padding: 6px 12px;
-  font-size: 10px;
+  padding: 0 12px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   animation: gauge-warning-blink 1s steps(1, end) infinite;

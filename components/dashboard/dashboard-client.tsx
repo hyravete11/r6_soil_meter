@@ -520,33 +520,37 @@ export function DashboardClient() {
 
           <div className="right-stack">
             <section className="dashboard-card gauge-card" aria-label="Current soil moisture and battery">
-              <div className="gauge-metric-toggle" role="group" aria-label="Choose which reading the gauge shows">
-                {GAUGE_METRICS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={
-                      option.value === gaugeMetric
-                        ? "gauge-metric-button is-active"
-                        : "gauge-metric-button"
-                    }
-                    aria-pressed={option.value === gaugeMetric}
-                    onClick={() => setGaugeMetric(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
+              <div className="flex w-full items-center justify-center gap-2">
+                <div className="gauge-metric-toggle" role="group" aria-label="Choose which reading the gauge shows">
+                  {GAUGE_METRICS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={
+                        option.value === gaugeMetric
+                          ? "gauge-metric-button is-active"
+                          : "gauge-metric-button"
+                      }
+                      aria-pressed={option.value === gaugeMetric}
+                      onClick={() => setGaugeMetric(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                {lowBatteryPercent !== null && (
+                  <p className="gauge-warning" role="status">
+                    Low battery: {lowBatteryPercent}%
+                  </p>
+                )}
               </div>
+             
               <MoistureGauge
                 metric={gaugeMetric}
                 value={gaugeValue}
                 voltage={latestReading?.battery_voltage ?? null}
               />
-              {lowBatteryPercent !== null && (
-                <p className="gauge-warning" role="status">
-                  Low battery: {lowBatteryPercent}%
-                </p>
-              )}
+             
             </section>
 
             <section className="dashboard-card location-card" aria-label="Device location">
