@@ -39,6 +39,8 @@ const GAUGE_METRICS: { value: GaugeMetric; label: string }[] = [
   { value: "moisture", label: "Moisture" },
   { value: "battery", label: "Battery" },
 ];
+/** Battery percent below which the gauge shows a blinking low-battery warning. */
+const LOW_BATTERY_THRESHOLD = 20;
 
 export function DashboardClient() {
   const [timezone, setTimezone] = useState("UTC");
@@ -158,6 +160,20 @@ export function DashboardClient() {
   const minimum = moistureValues.length ? Math.min(...moistureValues) : null;
   const maximum = moistureValues.length ? Math.max(...moistureValues) : null;
   const selectedDevice = devices.find((device) => device.serialNo === selectedSerialNo) ?? null;
+  /** The value the gauge is showing, so the reading follows the active tab. */
+  const gaugeValue =
+    gaugeMetric === "battery"
+      ? latestReading?.battery ?? null
+      : latestReading?.moisture ?? null;
+  /**
+   * Battery percent to warn about. It does not depend on the active tab, so the
+   * warning shows on both the moisture and battery views.
+   */
+  const batteryReading = latestReading?.battery ?? null;
+  const lowBatteryPercent =
+    typeof batteryReading === "number" && batteryReading < LOW_BATTERY_THRESHOLD
+      ? Math.round(batteryReading)
+      : null;
 
   function changeTimezone(value: string) {
     setTimezone(value);
@@ -523,13 +539,14 @@ export function DashboardClient() {
               </div>
               <MoistureGauge
                 metric={gaugeMetric}
-                value={
-                  gaugeMetric === "battery"
-                    ? latestReading?.battery ?? null
-                    : latestReading?.moisture ?? null
-                }
+                value={gaugeValue}
                 voltage={latestReading?.battery_voltage ?? null}
               />
+              {lowBatteryPercent !== null && (
+                <p className="gauge-warning" role="status">
+                  Low battery: {lowBatteryPercent}%
+                </p>
+              )}
             </section>
 
             <section className="dashboard-card location-card" aria-label="Device location">
