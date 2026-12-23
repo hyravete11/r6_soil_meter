@@ -202,3 +202,19 @@ export function findChargingWindows(points: ReadingPoint[]): ChargingWindow[] {
 
   return windows;
 }
+
+/**
+ * True when the newest charging marker is a start, i.e. the meter is charging
+ * right now. Mirrors `findChargingWindows` but reports only the open state.
+ */
+export function isChargingNow(points: ReadingPoint[]): boolean {
+  let charging = false;
+
+  for (const point of points) {
+    const message = point.message?.trim();
+    if (message === CHARGING_END_MESSAGE) charging = false;
+    else if (message === CHARGING_START_MESSAGE) charging = true;
+  }
+
+  return charging;
+}

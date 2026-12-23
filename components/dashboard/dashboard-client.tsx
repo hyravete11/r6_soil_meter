@@ -21,6 +21,7 @@ import {
   DEFAULT_TIME_RANGE,
   findLatestReading,
   formatTimestamp,
+  isChargingNow,
   isDeviceList,
   isReadingList,
   isTheme,
@@ -174,6 +175,8 @@ export function DashboardClient() {
     typeof batteryReading === "number" && batteryReading < LOW_BATTERY_THRESHOLD
       ? Math.round(batteryReading)
       : null;
+  /** True while the meter's newest reading reports it is charging. */
+  const chargingNow = useMemo(() => isChargingNow(devicePoints), [devicePoints]);
 
   function changeTimezone(value: string) {
     setTimezone(value);
@@ -538,10 +541,16 @@ export function DashboardClient() {
                     </button>
                   ))}
                 </div>
-                {lowBatteryPercent !== null && (
-                  <p className="gauge-warning" role="status">
-                    Low battery: {lowBatteryPercent}%
+                {chargingNow ? (
+                  <p className="gauge-charging" role="status">
+                    Battery is charging
                   </p>
+                ) : (
+                  lowBatteryPercent !== null && (
+                    <p className="gauge-warning" role="status">
+                      Low battery: {lowBatteryPercent}%
+                    </p>
+                  )
                 )}
               </div>
              
