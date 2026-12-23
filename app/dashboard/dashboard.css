@@ -530,13 +530,13 @@
 .gauge-warning {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 32px;
   border: 1px solid #c0392b;
   border-radius: 11px;
   background: #fdecec;
   color: #c0392b;
   padding: 0 12px;
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
   animation: gauge-warning-blink 1s steps(1, end) infinite;

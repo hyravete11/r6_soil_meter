@@ -44,7 +44,7 @@ export type ReadingGap = {
 /** Message the meter uploads when it enters charging mode. */
 const CHARGING_START_MESSAGE = "Charging mode";
 /** Message the meter uploads when charging mode ends. */
-const CHARGING_END_MESSAGE = "Normal operation resumed after charging";
+const CHARGING_END_MESSAGE = "charging mode ended";
 
 /** A stretch of time the meter spent in charging mode. */
 export type ChargingWindow = {
